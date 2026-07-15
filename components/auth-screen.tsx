@@ -1,0 +1,1432 @@
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import * as ImagePicker from "expo-image-picker";
+import {
+    createUserWithEmailAndPassword,
+    sendEmailVerification,
+    sendPasswordResetEmail,
+    signInWithEmailAndPassword,
+    updateProfile,
+} from "firebase/auth";
+import { doc, setDoc } from "firebase/firestore";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+    ActivityIndicator,
+    Alert,
+    Button,
+    Image,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    TextInput,
+    TouchableOpacity,
+    View,
+} from "react-native";
+
+import { auth, db } from "../firebaseConfig";
+import { ThemedText } from "./themed-text";
+
+type AuthMode =
+  | "login"
+  | "signup"
+  | "reset"
+  | "signupSuccess"
+  | "loginSuccess"
+  | "verifyEmail"
+  | "profile"
+  | "complete";
+
+type IdentityOption = "sporty" | "entrepreneur" | "creative" | "other";
+
+const identityOptions: { value: IdentityOption; label: string }[] = [
+  { value: "sporty", label: "Sporty" },
+  { value: "entrepreneur", label: "Entrepreneur" },
+  { value: "creative", label: "Creative" },
+  { value: "other", label: "Other" },
+];
+
+const interestOptions = [
+  "Mental health",
+  "Fitness",
+  "Relationships",
+  "Career",
+  "Self care",
+  "Education",
+  "Travel",
+  "Music",
+  "Art",
+  "Sports",
+  "Technology",
+  "Food",
+  "Nature",
+  "Books",
+  "Movies",
+];
+
+const getPasswordStrength = (password: string) => {
+  const score = [
+    password.length >= 8,
+    /[A-Z]/.test(password),
+    /[a-z]/.test(password),
+    /[0-9]/.test(password),
+    /[^A-Za-z0-9]/.test(password),
+  ].filter(Boolean).length;
+
+  if (score <= 2) {
+    return { label: "Weak", color: "#ff5a7c" };
+  }
+  if (score === 3) {
+    return { label: "Fair", color: "#ff85a7" };
+  }
+  if (score === 4) {
+    return { label: "Strong", color: "#ffb7d7" };
+  }
+  return { label: "Very Strong", color: "#ffd6eb" };
+};
+
+export function AuthScreen({ style }: { style?: any }) {
+  const [mode, setMode] = useState<AuthMode>("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [photoUrl, setPhotoUrl] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [verifiedEmail, setVerifiedEmail] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [userId, setUserId] = useState("");
+  const [identity, setIdentity] = useState<IdentityOption>("sporty");
+  const [age, setAge] = useState("");
+  const [interest, setInterest] = useState(interestOptions[0]);
+  const [interests, setInterests] = useState<string[]>([]);
+  const [progress, setProgress] = useState(0);
+  const [progressActive, setProgressActive] = useState(false);
+  const [pulse, setPulse] = useState(false);
+
+  const toggleInterest = (item: string) => {
+    setInterests((prev) =>
+      prev.includes(item) ? prev.filter((i) => i !== item) : [...prev, item],
+    );
+  };
+  const [autoSaveTriggered, setAutoSaveTriggered] = useState(false);
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const autoSaveAttemptedRef = useRef(false);
+
+  const strength = useMemo(() => getPasswordStrength(password), [password]);
+
+  useEffect(() => {
+    const test = async () => {
+      try {
+        await setDoc(doc(db, "debug", "test"), {
+          working: true,
+          time: new Date(),
+        });
+        console.log("✅ FIRESTORE WORKING");
+      } catch (e) {
+        console.log("❌ FIRESTORE FAIL:", e);
+      }
+    };
+
+    test();
+  }, []);
+  useEffect(() => {
+    if (
+      !fullName ||
+      !age ||
+      interests.length === 0 ||
+      !photoUrl ||
+      mode !== "profile" ||
+      autoSaveTriggered ||
+      loading ||
+      autoSaveAttemptedRef.current
+    ) {
+      return;
+    }
+
+    autoSaveAttemptedRef.current = true;
+    setAutoSaveTriggered(true);
+    void handleSaveProfile();
+  }, [fullName, age, interests, photoUrl, mode, autoSaveTriggered, loading]);
+
+  useEffect(() => {
+    if (!progressActive) {
+      setProgress(0);
+      return;
+    }
+
+    setProgress(0);
+    const interval = setInterval(() => {
+      setProgress((prev) => {
+        const next = Math.min(100, prev + Math.floor(Math.random() * 10) + 8);
+        return next;
+      });
+    }, 120);
+
+    return () => clearInterval(interval);
+  }, [progressActive]);
+
+  useEffect(() => {
+    if (!progressActive) {
+      return;
+    }
+    if (progress >= 100) {
+      const timeout = setTimeout(() => setProgressActive(false), 300);
+      return () => clearTimeout(timeout);
+    }
+  }, [progress, progressActive]);
+
+  useEffect(() => {
+    if (mode !== "loginSuccess") {
+      setPulse(false);
+      return;
+    }
+
+    const pulseInterval = setInterval(() => {
+      setPulse((current) => !current);
+    }, 500);
+
+    return () => clearInterval(pulseInterval);
+  }, [mode]);
+  const showError = (title: string, error: unknown) => {
+    let text = "An error occurred";
+
+    if (error instanceof Error) {
+      const msg = error.message;
+      // Map Firebase errors to user-friendly messages
+      if (msg.includes("user-not-found") || msg.includes("wrong-password")) {
+        text = "Invalid email or password. Please try again.";
+      } else if (msg.includes("too-many-requests")) {
+        text = "Too many login attempts. Please try again later.";
+      } else if (msg.includes("invalid-email")) {
+        text = "Invalid email address.";
+      } else if (msg.includes("weak-password")) {
+        text = "Password is too weak. Use at least 6 characters.";
+      } else if (msg.includes("email-already-in-use")) {
+        text = "This email is already registered.";
+      } else {
+        // Show custom message instead of Firebase error
+        text = "Login failed. Please check your credentials and try again.";
+      }
+    }
+    Alert.alert(title, text);
+  };
+
+  const pickImage = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== "granted") {
+      Alert.alert(
+        "Permission needed",
+        "We need access to your photos to set a profile picture.",
+      );
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.8,
+    });
+
+    if (!result.canceled) {
+      setPhotoUrl(result.assets[0].uri);
+    }
+  };
+
+  const handleLogin = async () => {
+    if (!email || !password) {
+      Alert.alert("Missing fields", "Please enter both email and password.");
+      return;
+    }
+
+    setProgressActive(true);
+    setLoading(true);
+    setMessage("");
+    try {
+      const userCredential = await signInWithEmailAndPassword(
+        auth,
+        email.trim(),
+        password,
+      );
+      const user = userCredential.user;
+      setUserId(user.uid);
+      setVerifiedEmail(user.email ?? "");
+
+      if (!user.emailVerified) {
+        await sendEmailVerification(user);
+        setMessage(
+          "Your email is not verified yet. We sent a verification link. Please check your inbox.",
+        );
+        setMode("verifyEmail");
+        return;
+      }
+
+      setMessage("Welcome back to Sikio Chart. Login successful.");
+      setMode("loginSuccess");
+    } catch (error) {
+      showError("Login failed", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSignup = async () => {
+    if (!email || !password || !confirmPassword) {
+      Alert.alert(
+        "Missing fields",
+        "Please provide email, password, and confirmation.",
+      );
+      return;
+    }
+
+    if (!fullName) {
+      Alert.alert("Missing name", "Please enter your full name.");
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      Alert.alert("Password mismatch", "Password and confirmation must match.");
+      return;
+    }
+
+    if (strength.label === "Weak" || strength.label === "Fair") {
+      Alert.alert(
+        "Weak password",
+        "Please choose a stronger password with letters, numbers, and symbols.",
+      );
+      return;
+    }
+
+    setLoading(true);
+    setMessage("");
+    try {
+      const userCredential = await createUserWithEmailAndPassword(
+        auth,
+        email.trim(),
+        password,
+      );
+      const user = userCredential.user;
+      setUserId(user.uid);
+
+      if (photoUrl) {
+        await updateProfile(user, {
+          displayName: fullName,
+          photoURL: photoUrl,
+        });
+      } else {
+        await updateProfile(user, { displayName: fullName });
+      }
+
+      await setDoc(
+        doc(db, "users", user.uid),
+        {
+          uid: user.uid,
+          email: email.trim(),
+          name: fullName,
+          photoUrl: photoUrl || null,
+          favourite: interests.length > 0 ? interests : [],
+          image: photoUrl || null,
+          identity,
+          interest: interests.length > 0 ? interests.join(", ") : "",
+          createdAt: new Date(),
+          accountStage: "pendingVerification",
+        },
+        { merge: true },
+      );
+
+      await sendEmailVerification(user);
+      setVerifiedEmail(user.email ?? "");
+      setMode("verifyEmail");
+      setMessage(
+        "Verification email sent. Please check your email and click the verification link, then tap the button below.",
+      );
+    } catch (error) {
+      showError("Signup failed", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResetPassword = async () => {
+    if (!email) {
+      Alert.alert(
+        "Missing email",
+        "Please enter your email to receive a reset link.",
+      );
+      return;
+    }
+
+    setLoading(true);
+    setMessage("");
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+      setMessage("A password reset link has been sent to your email.");
+    } catch (error) {
+      showError("Reset failed", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!email || !password) {
+      Alert.alert(
+        "Missing credentials",
+        "Please enter your email and password to resend verification.",
+      );
+      return;
+    }
+
+    setLoading(true);
+    setMessage("");
+    try {
+      const userCredential = await signInWithEmailAndPassword(
+        auth,
+        email.trim(),
+        password,
+      );
+      const user = userCredential.user;
+      if (user.emailVerified) {
+        setMessage("Your email is already verified. Please login again.");
+      } else {
+        await sendEmailVerification(user);
+        setMessage("Verification email resent. Check your inbox.");
+      }
+    } catch (error) {
+      showError("Resend failed", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCheckVerification = async () => {
+    setLoading(true);
+    try {
+      let currentUser = auth.currentUser;
+      if (!currentUser && email && password) {
+        const credential = await signInWithEmailAndPassword(
+          auth,
+          email.trim(),
+          password,
+        );
+        currentUser = credential.user;
+      }
+      if (!currentUser) {
+        Alert.alert(
+          "Verification check failed",
+          "Unable to access your account. Please login again and retry.",
+        );
+        setMode("login");
+        return;
+      }
+
+      await currentUser.reload();
+      if (currentUser.emailVerified) {
+        setUserId(currentUser.uid);
+        setMode("profile");
+        setMessage("Email verified! Please complete your profile.");
+      } else {
+        setMessage(
+          "Email not yet verified. Please check your inbox and click the verification link.",
+        );
+      }
+    } catch (error) {
+      showError("Check failed", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSaveProfile = async () => {
+    if (!fullName || !age || !interests.length) {
+      Alert.alert(
+        "Missing information",
+        "Please enter your name, age, and select at least one area of interest.",
+      );
+      return;
+    }
+
+    const activeUserId = userId || auth.currentUser?.uid;
+    if (!activeUserId) {
+      Alert.alert(
+        "Not signed in",
+        "Please login again before saving your profile.",
+      );
+      return;
+    }
+
+    setLoading(true);
+    try {
+      if (auth.currentUser) {
+        await updateProfile(auth.currentUser, {
+          displayName: fullName,
+          photoURL: photoUrl || undefined,
+        });
+      }
+      await setDoc(
+        doc(db, "users", activeUserId),
+        {
+          uid: activeUserId,
+          email: email.trim(),
+          name: fullName,
+          photoUrl: photoUrl || null,
+          favourite: interests,
+          image: photoUrl || null,
+          identity,
+          age: Number(age),
+          interest: interests.join(", "),
+          profileComplete: true,
+          updatedAt: new Date(),
+        },
+        { merge: true },
+      );
+      setUserId(activeUserId);
+      setMode("complete");
+      setMessage("Your profile is saved for Sikio Chart support.");
+    } catch (error) {
+      showError("Save failed", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const screenTitle =
+    mode === "signup"
+      ? "SIGN UP TO Sikio Chart"
+      : mode === "login"
+        ? "LOGIN TO Sikio Chart"
+        : mode === "reset"
+          ? "RESET PASSWORD"
+          : mode === "profile"
+            ? isEditingProfile
+              ? "UPDATE YOUR PROFILE"
+              : "COMPLETE YOUR PROFILE"
+            : mode === "signupSuccess"
+              ? "SIGN UP SUCCESS"
+              : mode === "loginSuccess"
+                ? "LOGIN SUCCESS"
+                : "WELCOME";
+
+  const getAvatarInitials = (name: string): string => {
+    return name
+      .split(" ")
+      .map((part) => part[0])
+      .join("")
+      .toUpperCase()
+      .slice(0, 2);
+  };
+
+  const renderProfileForm = () => {
+    if (mode === "complete") {
+      return (
+        <View style={styles.completeCard}>
+          <MaterialIcons name="check-circle" size={60} color="#10b981" />
+          <ThemedText type="title">Profile Complete! ✅</ThemedText>
+          <ThemedText style={styles.successText}>{message}</ThemedText>
+          <ThemedText style={styles.successText}>
+            {userId
+              ? `Your account is ready to use!`
+              : "Your profile is now complete."}
+          </ThemedText>
+          {photoUrl && (
+            <View style={styles.completeAvatarContainer}>
+              <Image source={{ uri: photoUrl }} style={styles.completeAvatar} />
+            </View>
+          )}
+          <View style={styles.blankTemplate}>
+            <ThemedText type="subtitle">Next Steps</ThemedText>
+            <ThemedText>
+              You can now start chatting with Dr. Sadick, track your mood, and
+              explore wellness resources.
+            </ThemedText>
+          </View>
+          <View style={styles.buttonRow}>
+            <Button title="Continue to App" onPress={() => setMode("login")} />
+          </View>
+          <TouchableOpacity
+            style={styles.editProfileButton}
+            onPress={() => {
+              setMode("profile");
+              setIsEditingProfile(true);
+            }}
+          >
+            <MaterialIcons name="edit" size={18} color="#ff8fbd" />
+            <ThemedText style={styles.editProfileButtonText}>
+              Edit Profile
+            </ThemedText>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+
+    return (
+      <View style={styles.formCard}>
+        <ThemedText type="subtitle">Enter your full name</ThemedText>
+        <TextInput
+          style={styles.input}
+          placeholder="Full name"
+          placeholderTextColor="#999"
+          value={fullName}
+          onChangeText={setFullName}
+        />
+
+        <TouchableOpacity
+          style={styles.profilePreviewWrapper}
+          onPress={pickImage}
+        >
+          {photoUrl ? (
+            <Image source={{ uri: photoUrl }} style={styles.profilePreview} />
+          ) : (
+            <View style={styles.emptyPreview}>
+              <View
+                style={[
+                  styles.avatarCircle,
+                  { backgroundColor: "#ff8fbd", marginBottom: 8 },
+                ]}
+              >
+                <ThemedText style={styles.avatarText}>
+                  {getAvatarInitials(fullName || "EM")}
+                </ThemedText>
+              </View>
+              <ThemedText style={styles.emptyPreviewText}>
+                Tap to add photo
+              </ThemedText>
+            </View>
+          )}
+        </TouchableOpacity>
+
+        <ThemedText type="subtitle" style={styles.whiteSubtitle}>
+          Who are you?
+        </ThemedText>
+        <View style={styles.optionRow}>
+          {identityOptions.map((option) => (
+            <TouchableOpacity
+              key={option.value}
+              style={[
+                styles.optionButton,
+                identity === option.value && styles.optionButtonActive,
+              ]}
+              onPress={() => setIdentity(option.value)}
+            >
+              <ThemedText
+                style={
+                  identity === option.value
+                    ? styles.optionTextActive
+                    : styles.optionText
+                }
+              >
+                {option.label}
+              </ThemedText>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <ThemedText type="subtitle">How old are you?</ThemedText>
+        <TextInput
+          style={styles.input}
+          keyboardType="numeric"
+          placeholder="Age"
+          placeholderTextColor="#999"
+          value={age}
+          onChangeText={setAge}
+        />
+
+        <ThemedText type="subtitle">
+          What are you interested in? (Select multiple)
+        </ThemedText>
+        <View style={styles.optionRow}>
+          {interestOptions.map((item) => (
+            <TouchableOpacity
+              key={item}
+              style={[
+                styles.optionButton,
+                interests.includes(item) && styles.optionButtonActive,
+              ]}
+              onPress={() => toggleInterest(item)}
+            >
+              <ThemedText
+                style={
+                  interests.includes(item)
+                    ? styles.optionTextActive
+                    : styles.optionText
+                }
+              >
+                {item}
+              </ThemedText>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {loading ? (
+          <>
+            <View style={styles.progressRow}>
+              <ActivityIndicator size="small" color="#ff8fbd" />
+              <ThemedText style={styles.progressText}>
+                Loading... {progress}%
+              </ThemedText>
+            </View>
+            <View style={styles.progressBar}>
+              <View
+                style={[
+                  styles.progressFill,
+                  { width: `${Math.min(progress, 100)}%` },
+                ]}
+              />
+            </View>
+          </>
+        ) : null}
+
+        <View style={styles.profileButtonRow}>
+          <TouchableOpacity
+            style={styles.saveProfileButton}
+            onPress={handleSaveProfile}
+            disabled={loading}
+          >
+            <MaterialIcons name="check" size={20} color="#fff" />
+            <ThemedText style={styles.saveProfileButtonText}>
+              {loading ? "Saving..." : "Save Profile"}
+            </ThemedText>
+          </TouchableOpacity>
+
+          {isEditingProfile && (
+            <TouchableOpacity
+              style={styles.cancelButton}
+              onPress={() => {
+                setIsEditingProfile(false);
+                setMode("complete");
+              }}
+              disabled={loading}
+            >
+              <MaterialIcons name="close" size={20} color="#ff8fbd" />
+              <ThemedText style={styles.cancelButtonText}>Cancel</ThemedText>
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
+    );
+  };
+
+  const renderForm = () => {
+    if (mode === "signupSuccess") {
+      return (
+        <View style={styles.successCard}>
+          <View style={styles.successIconContainer}>
+            <MaterialIcons name="mail" size={80} color="#ff8fbd" />
+          </View>
+          <ThemedText type="title" style={styles.successTitle}>
+            Please Verify Your Email
+          </ThemedText>
+          <ThemedText style={styles.successText}>{message}</ThemedText>
+          <View style={styles.verificationCard}>
+            <MaterialIcons name="mail" size={24} color="#ff8fbd" />
+            <View>
+              <ThemedText style={styles.verificationTitle}>
+                Verify Your Email
+              </ThemedText>
+              <ThemedText style={styles.verificationSubtext}>
+                Check your inbox at {verifiedEmail}
+              </ThemedText>
+              <ThemedText style={styles.verificationSteps}>
+                Click the verification link to activate your account.
+              </ThemedText>
+            </View>
+          </View>
+          <View style={styles.blankTemplate}>
+            <ThemedText style={styles.templateText}>
+              ✓ Account created ✓ Verification email sent ✗ Email not verified
+              yet
+            </ThemedText>
+          </View>
+          <ThemedText style={styles.infoText}>
+            Once verified, please proceed to the verification screen to complete
+            your account setup.
+          </ThemedText>
+          <Button title="Verify Email" onPress={() => setMode("verifyEmail")} />
+        </View>
+      );
+    }
+
+    if (mode === "loginSuccess") {
+      return (
+        <View style={styles.successCard}>
+          <View
+            style={[styles.successIconContainer, pulse && styles.pulseIcon]}
+          >
+            <MaterialIcons name="check-circle" size={80} color="#10b981" />
+          </View>
+          <ThemedText type="title" style={styles.successTitle}>
+            Login Successful!
+          </ThemedText>
+          <ThemedText style={styles.successText}>{message}</ThemedText>
+          {progressActive ? (
+            <>
+              <View style={styles.progressRow}>
+                <ActivityIndicator size="small" color="#10b981" />
+                <ThemedText style={styles.progressText}>
+                  Finalizing... {progress}%
+                </ThemedText>
+              </View>
+              <View style={styles.progressBar}>
+                <View
+                  style={[
+                    styles.progressFill,
+                    { width: `${progress}%`, backgroundColor: "#10b981" },
+                  ]}
+                />
+              </View>
+            </>
+          ) : null}
+          <View style={styles.blankTemplate}>
+            <ThemedText type="subtitle">
+              Welcome back to Sikio Chart.
+            </ThemedText>
+            <ThemedText>
+              Your account is verified and ready. Continue to complete or update
+              your profile.
+            </ThemedText>
+          </View>
+          <View style={styles.buttonRow}>
+            <Button title="Continue" onPress={() => setMode("profile")} />
+          </View>
+        </View>
+      );
+    }
+
+    if (mode === "verifyEmail") {
+      return (
+        <View style={styles.successCard}>
+          <View style={styles.successIconContainer}>
+            <MaterialIcons name="mail-outline" size={80} color="#ff8fbd" />
+          </View>
+          <ThemedText type="title" style={styles.successTitle}>
+            Verify Your Email
+          </ThemedText>
+          <ThemedText style={styles.successText}>{message}</ThemedText>
+          <View style={styles.verificationCard}>
+            <MaterialIcons name="alternate-email" size={24} color="#ff8fbd" />
+            <View>
+              <ThemedText style={styles.verificationTitle}>
+                Email sent to
+              </ThemedText>
+              <ThemedText style={styles.verificationSubtext}>
+                {verifiedEmail}
+              </ThemedText>
+            </View>
+          </View>
+          <ThemedText style={styles.infoText}>
+            Please open your email, click the verification link, then tap {'"I\'ve Verified My Email"'} below to continue.
+          </ThemedText>
+          <Button title="Back to Login" onPress={() => setMode("login")} />
+          <View style={styles.verifyButtonRow}>
+            <Button
+              title="I've Verified My Email"
+              onPress={handleCheckVerification}
+              disabled={loading}
+            />
+            <Button
+              title="Resend Email"
+              onPress={handleResendVerification}
+              disabled={loading}
+            />
+          </View>
+        </View>
+      );
+    }
+
+    if (mode === "profile") {
+      return renderProfileForm();
+    }
+
+    const showConfirm = mode === "signup";
+    const showReset = mode === "reset";
+    const buttonLabel = showReset
+      ? "Send Reset Link"
+      : mode === "signup"
+        ? "Create Account"
+        : "Login";
+
+    return (
+      <View style={styles.formCard}>
+        <ThemedText type="title">{screenTitle}</ThemedText>
+
+        <TextInput
+          style={styles.input}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          placeholder="Email"
+          placeholderTextColor="#999"
+          value={email}
+          onChangeText={setEmail}
+        />
+
+        {showConfirm ? (
+          <>
+            <TextInput
+              style={styles.input}
+              placeholder="Full name"
+              placeholderTextColor="#999"
+              value={fullName}
+              onChangeText={setFullName}
+            />
+            <TouchableOpacity
+              style={styles.profilePreviewWrapper}
+              onPress={pickImage}
+            >
+              {photoUrl ? (
+                <Image
+                  source={{ uri: photoUrl }}
+                  style={styles.profilePreview}
+                />
+              ) : (
+                <View style={styles.emptyPreview}>
+                  <MaterialIcons
+                    name="add-photo-alternate"
+                    size={36}
+                    color="#ff8fbd"
+                  />
+                  <ThemedText style={styles.emptyPreviewText}>
+                    Tap to select a profile photo
+                  </ThemedText>
+                </View>
+              )}
+            </TouchableOpacity>
+            <ThemedText type="subtitle" style={styles.whiteSubtitle}>
+              Who are you? (optional)
+            </ThemedText>
+            <View style={styles.optionRow}>
+              {identityOptions.map((option) => (
+                <TouchableOpacity
+                  key={option.value}
+                  style={[
+                    styles.optionButton,
+                    identity === option.value && styles.optionButtonActive,
+                  ]}
+                  onPress={() => setIdentity(option.value)}
+                >
+                  <ThemedText
+                    style={
+                      identity === option.value
+                        ? styles.optionTextActive
+                        : styles.optionText
+                    }
+                  >
+                    {option.label}
+                  </ThemedText>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <ThemedText type="subtitle">
+              Select favourite interests (optional)
+            </ThemedText>
+            <View style={styles.optionRow}>
+              {interestOptions.map((item) => (
+                <TouchableOpacity
+                  key={item}
+                  style={[
+                    styles.optionButton,
+                    interests.includes(item) && styles.optionButtonActive,
+                  ]}
+                  onPress={() => toggleInterest(item)}
+                >
+                  <ThemedText
+                    style={
+                      interests.includes(item)
+                        ? styles.optionTextActive
+                        : styles.optionText
+                    }
+                  >
+                    {item}
+                  </ThemedText>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </>
+        ) : null}
+
+        {!showReset && (
+          <View style={styles.passwordRow}>
+            <TextInput
+              style={[styles.input, styles.passwordInput]}
+              secureTextEntry={!showPassword}
+              placeholder="Password"
+              placeholderTextColor="#999"
+              value={password}
+              onChangeText={setPassword}
+            />
+            <TouchableOpacity
+              style={styles.toggleButton}
+              onPress={() => setShowPassword((prev) => !prev)}
+            >
+              <MaterialIcons
+                name={showPassword ? "visibility-off" : "visibility"}
+                size={22}
+                color="#ffd6eb"
+              />
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {showConfirm && (
+          <TextInput
+            style={styles.input}
+            secureTextEntry
+            placeholder="Confirm Password"
+            placeholderTextColor="#999"
+            value={confirmPassword}
+            onChangeText={setConfirmPassword}
+          />
+        )}
+
+        {!showReset && (
+          <View style={styles.strengthRow}>
+            <ThemedText style={styles.strengthLabel}>
+              Password strength:
+            </ThemedText>
+            <ThemedText
+              style={[styles.strengthValue, { color: strength.color }]}
+            >
+              {strength.label}
+            </ThemedText>
+          </View>
+        )}
+
+        {message ? (
+          <ThemedText style={styles.messageText}>{message}</ThemedText>
+        ) : null}
+
+        {progressActive ? (
+          <>
+            <View style={styles.progressRow}>
+              <ActivityIndicator size="small" color="#ff8fbd" />
+              <ThemedText style={styles.progressText}>
+                Loading... {progress}%
+              </ThemedText>
+            </View>
+            <View style={styles.progressBar}>
+              <View style={[styles.progressFill, { width: `${progress}%` }]} />
+            </View>
+          </>
+        ) : null}
+
+        <View style={styles.buttonRow}>
+          <Button
+            title={loading ? "Working…" : buttonLabel}
+            onPress={
+              showReset
+                ? handleResetPassword
+                : mode === "signup"
+                  ? handleSignup
+                  : handleLogin
+            }
+            disabled={loading}
+          />
+        </View>
+
+        {loading ? <ActivityIndicator style={styles.spinner} /> : null}
+
+        <View style={styles.switchRow}>
+          {mode !== "login" && (
+            <TouchableOpacity onPress={() => setMode("login")}>
+              <ThemedText type="link">Login</ThemedText>
+            </TouchableOpacity>
+          )}
+          {mode !== "signup" && (
+            <TouchableOpacity onPress={() => setMode("signup")}>
+              <ThemedText type="link">Sign Up</ThemedText>
+            </TouchableOpacity>
+          )}
+          {mode !== "reset" && (
+            <TouchableOpacity onPress={() => setMode("reset")}>
+              <ThemedText type="link">Reset Password</ThemedText>
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
+    );
+  };
+
+  return (
+    <KeyboardAvoidingView
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      style={[styles.container, style]}
+    >
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.titleBar}>
+          <ThemedText type="title" style={styles.heroTitle}>
+            {screenTitle}
+          </ThemedText>
+          <ThemedText style={styles.heroSubtitle}>
+            Welcome to Sikio Chart — make your health journey feel premium.
+          </ThemedText>
+        </View>
+        <View style={styles.heroCircle}>
+          <Image
+            source={{
+              uri: "https://i.ibb.co/kgTpNWTG/icon.png",
+            }}
+            style={styles.heroImage}
+            resizeMode="cover"
+          />
+        </View>
+        {renderForm()}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: "#000",
+  },
+  content: {
+    padding: 24,
+    paddingTop: 48,
+    gap: 20,
+  },
+  titleBar: {
+    gap: 10,
+    marginBottom: 8,
+  },
+  heroTitle: {
+    color: "#fff",
+    textTransform: "uppercase",
+    letterSpacing: 1.2,
+  },
+  heroSubtitle: {
+    color: "#f4c0d9",
+    fontSize: 16,
+    lineHeight: 22,
+  },
+  heroCircle: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    borderWidth: 2,
+    borderColor: "rgba(255,115,176,0.45)",
+    alignSelf: "center",
+    marginBottom: 20,
+    overflow: "hidden",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  heroImage: {
+    width: "100%",
+    height: "100%",
+  },
+  formCard: {
+    backgroundColor: "rgba(255,255,255,0.08)",
+    borderColor: "#ff8fbd",
+    borderWidth: 1,
+    borderRadius: 24,
+    padding: 22,
+    gap: 16,
+    shadowColor: "#ff65b4",
+    shadowOpacity: 0.18,
+    shadowRadius: 20,
+    elevation: 6,
+  },
+  successCard: {
+    backgroundColor: "rgba(255,255,255,0.12)",
+    borderColor: "#ff8fbd",
+    borderWidth: 1,
+    borderRadius: 24,
+    padding: 22,
+    gap: 16,
+  },
+  completeCard: {
+    backgroundColor: "rgba(255,255,255,0.12)",
+    borderColor: "#ff8fbd",
+    borderWidth: 1,
+    borderRadius: 24,
+    padding: 22,
+    gap: 16,
+  },
+  blankTemplate: {
+    borderWidth: 1,
+    borderColor: "#ff9fcb",
+    borderRadius: 16,
+    padding: 18,
+    backgroundColor: "rgba(255,255,255,0.06)",
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: "#ff8bbc",
+    borderRadius: 14,
+    padding: 14,
+    color: "#fff",
+    backgroundColor: "rgba(255,255,255,0.05)",
+  },
+  passwordRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  passwordInput: {
+    flex: 1,
+  },
+  toggleButton: {
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: "rgba(255,255,255,0.08)",
+  },
+  toggleText: {
+    color: "#ffd6eb",
+    fontWeight: "600",
+  },
+  strengthRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  strengthLabel: {
+    color: "#f8f0f7",
+  },
+  strengthValue: {
+    fontWeight: "700",
+  },
+  buttonRow: {
+    marginTop: 8,
+  },
+  switchRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 12,
+    marginTop: 16,
+  },
+  optionRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  imageRow: {
+    flexDirection: "row",
+    gap: 10,
+    alignItems: "center",
+  },
+  imageInput: {
+    flex: 1,
+  },
+  addImageButton: {
+    borderRadius: 14,
+    padding: 10,
+    backgroundColor: "rgba(255,255,255,0.08)",
+  },
+  profilePreviewWrapper: {
+    alignSelf: "center",
+    width: 120,
+    height: 120,
+    borderRadius: 20,
+    overflow: "hidden",
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: "#ff8fbd",
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "rgba(255,255,255,0.05)",
+  },
+  profilePreview: {
+    width: "100%",
+    height: "100%",
+  },
+  emptyPreview: {
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 6,
+  },
+  emptyPreviewText: {
+    color: "#ffd6eb",
+    fontSize: 12,
+  },
+  avatarCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  avatarText: {
+    color: "#fff",
+    fontSize: 24,
+    fontWeight: "700",
+  },
+  successIconContainer: {
+    alignItems: "center",
+    marginBottom: 12,
+  },
+  successTitle: {
+    color: "#fff",
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  verificationCard: {
+    flexDirection: "row",
+    backgroundColor: "rgba(255, 143, 189, 0.1)",
+    borderRadius: 16,
+    padding: 16,
+    gap: 12,
+    borderLeftWidth: 4,
+    borderLeftColor: "#ff8fbd",
+    marginTop: 12,
+  },
+  verificationTitle: {
+    color: "#fff",
+    fontWeight: "700",
+    fontSize: 14,
+    marginBottom: 4,
+  },
+  verificationSubtext: {
+    color: "#ffd6eb",
+    fontSize: 13,
+    marginBottom: 4,
+  },
+  verificationSteps: {
+    color: "#f5e6f0",
+    fontSize: 12,
+  },
+  templateText: {
+    color: "#ffd6eb",
+    fontSize: 13,
+    lineHeight: 20,
+  },
+  infoText: {
+    color: "#ffd6eb",
+    fontSize: 13,
+    textAlign: "center",
+    marginVertical: 12,
+  },
+  verifyButtonRow: {
+    marginTop: 12,
+  },
+  completeAvatarContainer: {
+    alignItems: "center",
+    marginVertical: 16,
+  },
+  completeAvatar: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    borderWidth: 3,
+    borderColor: "#ff8fbd",
+  },
+  editProfileButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#ff8fbd",
+    backgroundColor: "rgba(255, 143, 189, 0.08)",
+    marginTop: 12,
+  },
+  editProfileButtonText: {
+    color: "#ff8fbd",
+    fontWeight: "600",
+    fontSize: 14,
+  },
+  profileButtonRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 16,
+  },
+  saveProfileButton: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: "#10b981",
+    borderRadius: 12,
+    paddingVertical: 14,
+  },
+  saveProfileButtonText: {
+    color: "#fff",
+    fontWeight: "700",
+    fontSize: 14,
+  },
+  cancelButton: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#ff8fbd",
+    paddingVertical: 14,
+  },
+  cancelButtonText: {
+    color: "#ff8fbd",
+    fontWeight: "600",
+    fontSize: 14,
+  },
+  optionButton: {
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.25)",
+    backgroundColor: "rgba(255,255,255,0.05)",
+  },
+  optionButtonActive: {
+    borderColor: "#ff4f9c",
+    backgroundColor: "rgba(255,79,156,0.18)",
+  },
+  optionText: {
+    color: "#f5e6f0",
+  },
+  whiteSubtitle: {
+    color: "#fff",
+  },
+  optionTextActive: {
+    color: "#fff",
+    fontWeight: "700",
+  },
+  messageText: {
+    color: "#ffd6eb",
+  },
+  successText: {
+    color: "#fff",
+    fontSize: 16,
+    lineHeight: 22,
+  },
+  progressRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 10,
+  },
+  progressText: {
+    color: "#ffd6eb",
+    fontSize: 14,
+  },
+  progressBar: {
+    width: "100%",
+    height: 6,
+    borderRadius: 6,
+    backgroundColor: "rgba(255,255,255,0.1)",
+    overflow: "hidden",
+    marginTop: 8,
+  },
+  progressFill: {
+    height: "100%",
+    backgroundColor: "#ff8fbd",
+  },
+  pulseIcon: {
+    transform: [{ scale: 1.06 }],
+  },
+  spinner: {
+    marginTop: 10,
+  },
+});
