@@ -1,4 +1,5 @@
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { Asset } from "expo-asset";
 import * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
 import {
@@ -29,6 +30,8 @@ export default function ProfileScreen() {
   const [editPhoto, setEditPhoto] = useState("");
   const [loading, setLoading] = useState(false);
 
+  const rootContainerStyle = styles.container;
+
   const displayName = user?.displayName || profile?.name || "Your Name";
   const photo =
     user?.photoURL ||
@@ -46,6 +49,60 @@ export default function ProfileScreen() {
     setEditInterest(interest);
     setEditPhoto(photo);
     setIsEditing(true);
+  };
+
+  const jamiiHuruPdf = require("../../assets/images/JAMII HURU COMPLITY.pdf");
+  const jamiiHuruImage = require("../../assets/images/jamii.jpg");
+  const websiteUrl = "https://sikio-chart.netlify.app/";
+  const privacyUrl = "https://sikio-chart-privacy.netlify.app/";
+
+  const openExternalLink = async (url: string) => {
+    try {
+      const canOpen = await Linking.canOpenURL(url);
+      if (canOpen) {
+        await Linking.openURL(url);
+      } else {
+        Alert.alert("Unable to open link", "This link could not be opened on this device.");
+      }
+    } catch (error) {
+      console.warn("Open external link failed", error);
+      Alert.alert("Unable to open link", "Please try again later.");
+    }
+  };
+
+  const handleOpenJamiiHuruBook = async () => {
+    try {
+      const asset = Asset.fromModule(jamiiHuruPdf);
+      await asset.downloadAsync();
+      const localUri = asset.localUri || asset.uri;
+
+      if (!localUri) {
+        Alert.alert("Book unavailable", "The Jamii Huru PDF could not be loaded.");
+        return;
+      }
+
+      await Linking.openURL(localUri);
+    } catch (error) {
+      console.warn("Open Jamii Huru failed", error);
+      Alert.alert("Unable to open book", "Please try again later.");
+    }
+  };
+
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      "Delete account",
+      "This will permanently remove your account and saved data. Continue?",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            Alert.alert("Account deletion", "Account deletion is not available in this demo build.");
+          },
+        },
+      ],
+    );
   };
 
   const handleRateApp = async () => {
@@ -150,7 +207,7 @@ export default function ProfileScreen() {
   };
 
   return (
-    <ThemedView style={styles.container}>
+    <ThemedView style={rootContainerStyle}>
       <ScrollView contentContainerStyle={styles.content}>
         {isEditing ? (
           // Edit Mode
@@ -288,6 +345,26 @@ export default function ProfileScreen() {
                 today. Your profile can help you stay grounded and in control.
               </ThemedText>
             </View>
+
+            <TouchableOpacity
+              style={styles.bookRow}
+              activeOpacity={0.8}
+              onPress={handleOpenJamiiHuruBook}
+            >
+              <View style={styles.bookRowLeft}>
+                <Image
+                  source={jamiiHuruImage}
+                  style={styles.bookImage}
+                  resizeMode="cover"
+                />
+                <View>
+                  <ThemedText style={styles.bookTitle}>Jamii Huru</ThemedText>
+                  <ThemedText style={styles.bookSubtitle}>Read the book</ThemedText>
+                </View>
+              </View>
+              <MaterialIcons name="chevron-right" size={22} color="#ff4e8a" />
+            </TouchableOpacity>
+
             <View style={styles.rateCard}>
               <TouchableOpacity style={styles.rateButton} onPress={handleRateApp}>
                 <MaterialIcons name="star" size={18} color="#fff" />
@@ -306,9 +383,19 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#fff",
   },
+  containerDark: {
+    flex: 1,
+    backgroundColor: "#111827",
+  },
+  scrollViewDark: {
+    backgroundColor: "#111827",
+  },
   content: {
     padding: 20,
     gap: 18,
+  },
+  contentDark: {
+    backgroundColor: "#111827",
   },
   headerCard: {
     backgroundColor: "#ff4e8a",
@@ -429,6 +516,116 @@ const styles = StyleSheet.create({
   tipText: {
     color: "#4b5563",
     lineHeight: 22,
+  },
+  bookRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#fff4f8",
+    borderRadius: 18,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: "#ffd3e5",
+  },
+  bookRowLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    flex: 1,
+  },
+  bookImage: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: "#ffe0e9",
+  },
+  bookTitle: {
+    color: "#111827",
+    fontWeight: "700",
+    fontSize: 15,
+  },
+  bookSubtitle: {
+    color: "#6b7280",
+    fontSize: 12,
+    marginTop: 2,
+  },
+  settingsCard: {
+    backgroundColor: "#fff4f8",
+    borderRadius: 24,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: "#ffd3e5",
+  },
+  settingsCardDark: {
+    backgroundColor: "#1f2937",
+    borderColor: "#374151",
+  },
+  settingsHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+    gap: 10,
+  },
+  settingsTitle: {
+    color: "#111827",
+    fontWeight: "700",
+  },
+  settingsTitleDark: {
+    color: "#f9fafb",
+  },
+  deleteAction: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 999,
+    backgroundColor: "#ffe0e9",
+  },
+  deleteActionText: {
+    color: "#ff4e8a",
+    fontWeight: "700",
+    fontSize: 11,
+  },
+  settingsItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#f7d7e5",
+  },
+  settingsLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    flex: 1,
+  },
+  settingsIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: "#ffe0e9",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  settingsText: {
+    color: "#111827",
+    fontWeight: "600",
+    fontSize: 14,
+  },
+  settingsTextDark: {
+    color: "#f3f4f6",
+  },
+  toggleText: {
+    color: "#ff4e8a",
+    fontWeight: "700",
+    fontSize: 12,
+  },
+  toggleTextDark: {
+    color: "#f9a8d4",
   },
   rateCard: {
     marginTop: 12,

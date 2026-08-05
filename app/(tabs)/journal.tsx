@@ -3,18 +3,19 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Print from "expo-print";
 import { useEffect, useState } from "react";
 import {
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  TouchableOpacity,
-  View,
+    Alert,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
+import { useAppTheme } from "@/contexts/ThemeContext";
 
 const PROMPT_STORAGE_KEY = "journal_prompt_state_v1";
 const JOURNAL_ENTRIES_KEY = "journal_entries_v1";
@@ -77,6 +78,7 @@ const formatDate = (date: Date) => date.toISOString().split("T")[0];
 const formatTime = (date: Date) => date.toTimeString().slice(0, 5);
 
 export default function JournalScreen() {
+  const { darkMode } = useAppTheme();
   const [entry, setEntry] = useState("");
   const [entryTitle, setEntryTitle] = useState("");
   const [entryName, setEntryName] = useState("");
@@ -85,12 +87,12 @@ export default function JournalScreen() {
   const [promptIndex, setPromptIndex] = useState(0);
   const [entries, setEntries] = useState<Array<any>>([]);
   const [mood, setMood] = useState<number | null>(null);
-  const moodIcons = [
-    "sentiment-very-dissatisfied",
-    "sentiment-dissatisfied",
-    "sentiment-neutral",
-    "sentiment-satisfied",
-    "sentiment-very-satisfied",
+  const moodOptions = [
+    { value: 1, label: "Very low", icon: "sentiment-very-dissatisfied" },
+    { value: 2, label: "Low", icon: "sentiment-dissatisfied" },
+    { value: 3, label: "Okay", icon: "sentiment-neutral" },
+    { value: 4, label: "Good", icon: "sentiment-satisfied" },
+    { value: 5, label: "Great", icon: "sentiment-very-satisfied" },
   ] as const;
 
   useEffect(() => {
@@ -288,7 +290,7 @@ export default function JournalScreen() {
   };
 
   return (
-    <ThemedView style={styles.container}>
+    <ThemedView style={[styles.container, darkMode && styles.containerDark]}>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={styles.keyboardView}
@@ -313,7 +315,7 @@ export default function JournalScreen() {
                 Entry title
               </ThemedText>
               <TextInput
-                style={styles.metaInput}
+                style={[styles.metaInput, darkMode && styles.metaInputDark]}
                 placeholder="My love note"
                 placeholderTextColor="#B19BBF"
                 value={entryTitle}
@@ -325,7 +327,7 @@ export default function JournalScreen() {
                 Your name
               </ThemedText>
               <TextInput
-                style={styles.metaInput}
+                style={[styles.metaInput, darkMode && styles.metaInputDark]}
                 placeholder="Your name"
                 placeholderTextColor="#B19BBF"
                 value={entryName}
@@ -367,7 +369,7 @@ export default function JournalScreen() {
             </ThemedText>
           </TouchableOpacity>
 
-          <View style={styles.promptCard}>
+          <View style={[styles.promptCard, darkMode && styles.promptCardDark]}>
             <View style={styles.promptHeaderRow}>
               <ThemedText type="defaultSemiBold" style={styles.promptTitle}>
                 Daily prompt
@@ -381,32 +383,45 @@ export default function JournalScreen() {
             </ThemedText>
           </View>
 
-          <View style={styles.moodRow}>
-            <ThemedText style={styles.moodLabel}>How are you feeling?</ThemedText>
+          <View style={[styles.moodRow, darkMode && styles.moodRowDark]}>
+            <ThemedText style={[styles.moodLabel, darkMode && styles.moodLabelDark]}>How are you feeling?</ThemedText>
             <View style={styles.moodButtons}>
-              {[1, 2, 3, 4, 5].map((m) => (
+              {moodOptions.map((option) => (
                 <TouchableOpacity
-                  key={m}
-                  onPress={() => setMood(m)}
-                  style={[styles.moodButton, mood === m && styles.moodButtonActive]}
-                  accessibilityLabel={`Select mood ${m} out of 5`}
+                  key={option.value}
+                  onPress={() => setMood(option.value)}
+                  style={[
+                    styles.moodButton,
+                    mood === option.value && styles.moodButtonActive,
+                    darkMode && styles.moodButtonDark,
+                  ]}
+                  accessibilityLabel={`Select mood ${option.value} out of 5`}
                   accessibilityRole="button"
                 >
                   <MaterialIcons
-                    name={moodIcons[m - 1]}
-                    size={22}
-                    color={mood === m ? "#ffffff" : "#6b7280"}
+                    name={option.icon}
+                    size={24}
+                    color={mood === option.value ? "#ffffff" : darkMode ? "#e5e7eb" : "#6b7280"}
                   />
+                  <ThemedText
+                    style={[
+                      styles.moodText,
+                      mood === option.value && styles.moodTextActive,
+                      darkMode && styles.moodTextDark,
+                    ]}
+                  >
+                    {option.label}
+                  </ThemedText>
                 </TouchableOpacity>
               ))}
             </View>
-            <ThemedText style={styles.moodValue}>
+            <ThemedText style={[styles.moodValue, darkMode && styles.moodValueDark]}>
               {mood ? `Selected mood: ${mood}/5` : "Tap a mood to rate your day"}
             </ThemedText>
           </View>
 
           <TextInput
-            style={styles.input}
+            style={[styles.input, darkMode && styles.inputDark]}
             multiline
             placeholder="Start writing here..."
             placeholderTextColor="#B19BBF"
@@ -462,6 +477,9 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#fff",
   },
+  containerDark: {
+    backgroundColor: "#111827",
+  },
   keyboardView: {
     flex: 1,
   },
@@ -507,6 +525,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff7fb",
     color: "#111827",
   },
+  metaInputDark: {
+    backgroundColor: "#1f2937",
+    borderColor: "#374151",
+    color: "#f3f4f6",
+  },
   dateRow: {
     flexDirection: "row",
     gap: 14,
@@ -539,6 +562,10 @@ const styles = StyleSheet.create({
     shadowRadius: 18,
     elevation: 8,
   },
+  promptCardDark: {
+    backgroundColor: "#1f2937",
+    borderColor: "#374151",
+  },
   promptHeaderRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -565,6 +592,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff7fb",
     fontSize: 16,
     color: "#111827",
+  },
+  inputDark: {
+    backgroundColor: "#1f2937",
+    borderColor: "#374151",
+    color: "#f3f4f6",
   },
   printButton: {
     backgroundColor: "#ff4e8a",
@@ -616,33 +648,62 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 2,
   },
+  moodRowDark: {
+    backgroundColor: "#1f2937",
+    borderColor: "#374151",
+  },
   moodLabel: {
     marginBottom: 8,
     color: "#111827",
     fontWeight: "600",
   },
+  moodLabelDark: {
+    color: "#f3f4f6",
+  },
   moodButtons: {
     flexDirection: "row",
-    gap: 10,
-    marginBottom: 6,
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 8,
   },
   moodButton: {
-    width: 46,
-    height: 46,
+    flex: 1,
+    minWidth: 58,
     borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
     justifyContent: "center",
     alignItems: "center",
     backgroundColor: "#fff4f8",
     borderWidth: 1,
     borderColor: "#ffe6f1",
   },
+  moodButtonDark: {
+    backgroundColor: "#0f172a",
+    borderColor: "#374151",
+  },
   moodButtonActive: {
     backgroundColor: "#ff4e8a",
     borderColor: "#ff4e8a",
   },
+  moodText: {
+    fontSize: 11,
+    marginTop: 4,
+    color: "#4b5563",
+    fontWeight: "600",
+  },
+  moodTextDark: {
+    color: "#e5e7eb",
+  },
+  moodTextActive: {
+    color: "#ffffff",
+  },
   moodValue: {
     color: "#6b7280",
     marginTop: 4,
+  },
+  moodValueDark: {
+    color: "#d1d5db",
   },
   entriesList: {
     marginTop: 14,

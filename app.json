@@ -2,7 +2,7 @@
   "expo": {
     "name": "Sikio Chart",
     "slug": "harmony-psychology-help",
-    "version": "1.2.1",
+    "version": "1.2.2",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "com.techkelstudios.harmonypsychologyhelp",
@@ -11,6 +11,7 @@
       "supportsTablet": true
     },
     "android": {
+      "versionCode": 7,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-background.png",

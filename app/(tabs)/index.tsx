@@ -1,5 +1,6 @@
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
+import { useAppTheme } from "@/contexts/ThemeContext";
 import { MaterialIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Image } from "expo-image";
@@ -657,6 +658,7 @@ export default function HomeScreen() {
   const flatListRef = useRef<FlatList>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const router = useRouter();
+  const { darkMode } = useAppTheme();
   const [currentQuotes, setCurrentQuotes] = useState([quotes[0], quotes[1]]);
   const [isNew, setIsNew] = useState([false, false]);
 
@@ -741,8 +743,8 @@ export default function HomeScreen() {
 
   return (
     <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.contentContainer}
+      style={[styles.container, darkMode && styles.containerDark]}
+      contentContainerStyle={[styles.contentContainer, darkMode && styles.contentContainerDark]}
     >
       <View style={styles.headerContainer}>
         <Image
@@ -753,27 +755,23 @@ export default function HomeScreen() {
         />
         <View style={styles.header}>
           <View style={styles.topRow}>
-            <ThemedText style={styles.logo}>SikioChart</ThemedText>
+            <ThemedText style={[styles.logo, darkMode && styles.logoDark]}>SikioChart</ThemedText>
             <TouchableOpacity onPress={handleLogout}>
-              <MaterialIcons name="logout" size={24} color="#000" />
+              <MaterialIcons name="logout" size={24} color={darkMode ? "#fff" : "#000"} />
             </TouchableOpacity>
           </View>
-          <ThemedText style={styles.subheading}>
+          <ThemedText style={[styles.subheading, darkMode && styles.subheadingDark]}>
             Your relationship wellness companion
           </ThemedText>
         </View>
       </View>
 
-      <ThemedView style={styles.liveCard}>
+      <ThemedView style={[styles.liveCard, darkMode && styles.liveCardDark]}>
         <View style={styles.liveContent}>
-          <ThemedText style={styles.liveBadge}>LIVE LOVE COACH</ThemedText>
-          <TouchableOpacity
-            style={styles.joinButton}
-            activeOpacity={0.85}
-            onPress={() => router.push("/video-call")}
-          >
-            <ThemedText style={styles.joinText}>Join Now</ThemedText>
-          </TouchableOpacity>
+          <ThemedText style={[styles.liveBadge, darkMode && styles.liveBadgeDark]}>LOVE & WELLBEING SUPPORT</ThemedText>
+          <ThemedText style={[styles.liveText, darkMode && styles.liveTextDark]}>
+            Speak with a supportive professional whenever you need guidance, care, or encouragement.
+          </ThemedText>
         </View>
         <Image
           source={{
@@ -784,44 +782,44 @@ export default function HomeScreen() {
       </ThemedView>
 
       <View style={styles.row}>
-        <ThemedView style={styles.optionBox}>
+        <ThemedView style={[styles.optionBox, darkMode && styles.optionBoxDark]}>
           <ThemedText style={styles.optionEmoji}>❤️</ThemedText>
-          <ThemedText type="default" lightColor="#000" darkColor="#000">
+          <ThemedText type="default">
             Relationship Advice
           </ThemedText>
-          <ThemedText style={styles.optionSubText}>
+          <ThemedText style={[styles.optionSubText, darkMode && styles.optionSubTextDark]}>
             Get tips & guidance
           </ThemedText>
         </ThemedView>
 
-        <ThemedView style={styles.optionBox}>
+        <ThemedView style={[styles.optionBox, darkMode && styles.optionBoxDark]}>
           <ThemedText style={styles.optionEmoji}>😊</ThemedText>
-          <ThemedText type="default" lightColor="#000" darkColor="#000">
+          <ThemedText type="default">
             Emotional Support
           </ThemedText>
-          <ThemedText style={styles.optionSubText}>
+          <ThemedText style={[styles.optionSubText, darkMode && styles.optionSubTextDark]}>
             Manage your emotions
           </ThemedText>
         </ThemedView>
       </View>
 
       <View style={styles.quoteSection}>
-        <ThemedText type="subtitle" style={styles.quoteTitle}>
+        <ThemedText type="subtitle" style={[styles.quoteTitle, darkMode && styles.quoteTitleDark]}>
           Daily Quotes
         </ThemedText>
         <View style={styles.quotesContainer}>
           <ThemedView
-            style={[styles.quoteCard, isNew[0] && styles.newQuoteCard]}
+            style={[styles.quoteCard, darkMode && styles.quoteCardDark, isNew[0] && styles.newQuoteCard]}
           >
-            <ThemedText style={styles.quoteText}>
+            <ThemedText style={[styles.quoteText, darkMode && styles.quoteTextDark]}>
               {`"${currentQuotes[0]}"`}
             </ThemedText>
             {isNew[0] && <ThemedText style={styles.newLabel}>New</ThemedText>}
           </ThemedView>
           <ThemedView
-            style={[styles.quoteCard, isNew[1] && styles.newQuoteCard]}
+            style={[styles.quoteCard, darkMode && styles.quoteCardDark, isNew[1] && styles.newQuoteCard]}
           >
-            <ThemedText style={styles.quoteText}>
+            <ThemedText style={[styles.quoteText, darkMode && styles.quoteTextDark]}>
               {`"${currentQuotes[1]}"`}
             </ThemedText>
             {isNew[1] && <ThemedText style={styles.newLabel}>New</ThemedText>}
@@ -829,7 +827,7 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      <ThemedText type="subtitle" style={styles.sectionTitle}>
+      <ThemedText type="subtitle" style={[styles.sectionTitle, darkMode && styles.sectionTitleDark]}>
         Daily Inspirations
       </ThemedText>
       <View style={styles.carouselContainer}>
@@ -872,7 +870,9 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#f5f5f5" },
+  containerDark: { backgroundColor: "#111827" },
   contentContainer: { paddingBottom: 40 },
+  contentContainerDark: { backgroundColor: "#111827" },
   headerContainer: {
     position: "relative",
     height: 220,
@@ -907,6 +907,10 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 2 },
     textShadowRadius: 4,
   },
+  logoDark: {
+    color: "#fff",
+    textShadowColor: "rgba(0,0,0,0.35)",
+  },
   badgeSpace: {
     width: 32,
     height: 32,
@@ -929,6 +933,10 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
   },
+  subheadingDark: {
+    color: "#f3f4f6",
+    textShadowColor: "rgba(0,0,0,0.2)",
+  },
   liveCard: {
     marginHorizontal: 20,
     marginTop: -30,
@@ -941,6 +949,10 @@ const styles = StyleSheet.create({
     shadowRadius: 15,
     elevation: 6,
   },
+  liveCardDark: {
+    backgroundColor: "#1f2937",
+    shadowColor: "#000",
+  },
   liveContent: { flex: 1, justifyContent: "center" },
   liveBadge: {
     color: "#ff4e8a",
@@ -949,19 +961,18 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     letterSpacing: 0.5,
   },
-  coachName: { fontSize: 18, marginBottom: 14, display: "none" },
-  joinButton: {
-    backgroundColor: "#ff4e8a",
-    paddingVertical: 12,
-    paddingHorizontal: 28,
-    borderRadius: 20,
-    alignSelf: "flex-start",
-    shadowColor: "#ff4e8a",
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 5,
+  liveBadgeDark: {
+    color: "#f9a8d4",
   },
-  joinText: { color: "#fff", fontWeight: "bold", fontSize: 15 },
+  coachName: { fontSize: 18, marginBottom: 14, display: "none" },
+  liveText: {
+    color: "#4b5563",
+    lineHeight: 22,
+    fontSize: 14,
+  },
+  liveTextDark: {
+    color: "#d1d5db",
+  },
   coachAvatar: {
     width: 90,
     height: 90,
@@ -991,6 +1002,9 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 2,
   },
+  optionBoxDark: {
+    backgroundColor: "#1f2937",
+  },
   optionEmoji: { fontSize: 32, marginBottom: 12 },
   optionTitle: { color: "#000", fontSize: 14, fontWeight: "700" },
   optionSubText: {
@@ -1000,12 +1014,18 @@ const styles = StyleSheet.create({
     textAlign: "center",
     color: "#000",
   },
+  optionSubTextDark: {
+    color: "#d1d5db",
+  },
   sectionTitle: {
     marginHorizontal: 20,
     marginTop: 26,
     marginBottom: 12,
     fontWeight: "600",
     color: "#333",
+  },
+  sectionTitleDark: {
+    color: "#f3f4f6",
   },
   carouselContainer: {
     height: 280,
@@ -1053,6 +1073,9 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: "#333",
   },
+  quoteTitleDark: {
+    color: "#f3f4f6",
+  },
   quotesContainer: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -1071,6 +1094,9 @@ const styles = StyleSheet.create({
     minHeight: 110,
     justifyContent: "center",
   },
+  quoteCardDark: {
+    backgroundColor: "#1f2937",
+  },
   newQuoteCard: {
     borderWidth: 2.5,
     borderColor: "#ff4e8a",
@@ -1086,6 +1112,9 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontStyle: "italic",
     color: "#555",
+  },
+  quoteTextDark: {
+    color: "#e5e7eb",
   },
   newLabel: {
     position: "absolute",

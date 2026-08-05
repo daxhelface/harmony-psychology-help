@@ -1,30 +1,31 @@
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  TouchableOpacity,
-  View,
+    Alert,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAppTheme } from "@/contexts/ThemeContext";
 import { db } from "@/firebaseConfig";
 import {
-  addDoc,
-  collection,
-  doc,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  setDoc,
-  where,
+    addDoc,
+    collection,
+    doc,
+    onSnapshot,
+    orderBy,
+    query,
+    serverTimestamp,
+    setDoc,
+    where,
 } from "firebase/firestore";
 
 type Message = {
@@ -40,6 +41,7 @@ type Message = {
 
 export default function ChatScreen() {
   const { user } = useAuth();
+  const { darkMode } = useAppTheme();
   const [messages, setMessages] = useState<Message[]>([]);
   const [messageText, setMessageText] = useState("");
   const [loadingMessages, setLoadingMessages] = useState(true);
@@ -321,21 +323,21 @@ export default function ChatScreen() {
   };
 
   return (
-    <ThemedView style={styles.container}>
+    <ThemedView style={[styles.container, darkMode && styles.containerDark]}>
       <KeyboardAvoidingView
         style={styles.keyboardView}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
-        <View style={styles.headerCard}>
+        <View style={[styles.headerCard, darkMode && styles.headerCardDark]}>
           <View style={styles.avatarCircle}>
             <ThemedText style={styles.avatarEmoji}>🩺</ThemedText>
           </View>
           <View style={styles.headerText}>
             <ThemedText type="title" style={styles.headerTitle}>
-              Dr. Sadick
+              Professional Support
             </ThemedText>
             <ThemedText style={styles.headerSubtitle}>
-              Online now · Chat with your wellbeing doctor
+              Online now · Chat with a wellbeing professional
             </ThemedText>
             <ThemedText style={styles.debugText}>
               UID: {user?.uid ?? "not logged in"}
@@ -392,13 +394,15 @@ export default function ChatScreen() {
                   )}
                   <View
                     style={
-                      isDoctorMessage ? styles.bubbleDoctor : styles.bubbleUser
+                      isDoctorMessage
+                        ? [styles.bubbleDoctor, darkMode && styles.bubbleDoctorDark]
+                        : styles.bubbleUser
                     }
                   >
                     <ThemedText
                       style={
                         isDoctorMessage
-                          ? styles.messageText
+                          ? [styles.messageText, darkMode && styles.messageTextDark]
                           : styles.messageTextUser
                       }
                     >
@@ -433,9 +437,9 @@ export default function ChatScreen() {
           )}
         </ScrollView>
 
-        <View style={styles.inputBar}>
+        <View style={[styles.inputBar, darkMode && styles.inputBarDark]}>
           <TextInput
-            style={styles.input}
+            style={[styles.input, darkMode && styles.inputDark]}
             placeholder="Type your message..."
             placeholderTextColor="#999"
             value={messageText}
@@ -476,6 +480,9 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#fff",
   },
+  containerDark: {
+    backgroundColor: "#111827",
+  },
   keyboardView: {
     flex: 1,
   },
@@ -491,6 +498,9 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 15,
     elevation: 10,
+  },
+  headerCardDark: {
+    backgroundColor: "#3b3b5f",
   },
   avatarCircle: {
     width: 64,
@@ -580,6 +590,10 @@ const styles = StyleSheet.create({
     shadowRadius: 5,
     elevation: 2,
   },
+  bubbleDoctorDark: {
+    backgroundColor: "#1f2937",
+    borderColor: "#374151",
+  },
   bubbleUser: {
     backgroundColor: "#ff4e8a",
     borderTopLeftRadius: 20,
@@ -598,6 +612,9 @@ const styles = StyleSheet.create({
     color: "#111827",
     lineHeight: 22,
     fontSize: 15,
+  },
+  messageTextDark: {
+    color: "#f3f4f6",
   },
   messageTextUser: {
     color: "#fff",
@@ -656,6 +673,10 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 10,
   },
+  inputBarDark: {
+    backgroundColor: "#0f172a",
+    borderTopColor: "#374151",
+  },
   input: {
     flex: 1,
     minHeight: 50,
@@ -668,6 +689,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff7fb",
     color: "#111827",
     fontSize: 15,
+  },
+  inputDark: {
+    backgroundColor: "#1f2937",
+    borderColor: "#374151",
+    color: "#f3f4f6",
   },
   sendButton: {
     backgroundColor: "#ff4e8a",

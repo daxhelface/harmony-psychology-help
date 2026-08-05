@@ -4,12 +4,15 @@ import "react-native-reanimated";
 
 import { AuthScreen } from "@/components/auth-screen";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { ThemeProvider, useAppTheme } from "@/contexts/ThemeContext";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { ActivityIndicator, View } from "react-native";
 
 function AppContent() {
   const { user, loading } = useAuth();
+  const { darkMode } = useAppTheme();
   const colorScheme = useColorScheme();
+  const activeScheme = darkMode ? "dark" : colorScheme;
 
   if (loading) {
     return (
@@ -32,7 +35,7 @@ function AppContent() {
           options={{ presentation: "modal", title: "Modal" }}
         />
       </Stack>
-      <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
+      <StatusBar style={activeScheme === "dark" ? "light" : "dark"} />
     </>
   );
 }
@@ -44,7 +47,9 @@ export const unstable_settings = {
 export default function RootLayout() {
   return (
     <AuthProvider>
-      <AppContent />
+      <ThemeProvider>
+        <AppContent />
+      </ThemeProvider>
     </AuthProvider>
   );
 }
