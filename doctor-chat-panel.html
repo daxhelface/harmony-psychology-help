@@ -1,400 +1,1262 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Doctor Admin Chat</title>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-    <link
-      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
-      rel="stylesheet"
-    />
+  <title>Doctor Chat Admin</title>
 
-    <style>
-      * {
-        margin: 0;
-        padding: 0;
-        box-sizing: border-box;
-        font-family: Arial;
-      }
-      body {
-        background: #111b21;
-        color: #e9edef;
-        height: 100vh;
-        overflow: hidden;
-      }
-      .container {
-        display: flex;
-        height: 100vh;
+  <link
+    rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
+  />
+
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: Arial, Helvetica, sans-serif;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    body {
+      background: #0b141a;
+      color: #e9edef;
+    }
+
+    /* =========================
+       APP
+    ========================== */
+
+    .app {
+      width: 100%;
+      height: 100vh;
+      display: flex;
+      overflow: hidden;
+      background: #111b21;
+    }
+
+    /* =========================
+       SIDEBAR
+    ========================== */
+
+    .sidebar {
+      width: 350px;
+      min-width: 350px;
+      height: 100vh;
+
+      display: flex;
+      flex-direction: column;
+
+      background: #111b21;
+      border-right: 1px solid #26343c;
+    }
+
+    .sidebar-header {
+      height: 64px;
+      min-height: 64px;
+
+      padding: 0 16px;
+
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+
+      background: #202c33;
+      border-bottom: 1px solid #26343c;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+
+      font-size: 18px;
+      font-weight: 600;
+    }
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+
+      border-radius: 50%;
+
+      display: flex;
+      align-items: center;
+      justify-content: center;
+
+      background: linear-gradient(
+        135deg,
+        #00a884,
+        #007e6b
+      );
+
+      color: white;
+      font-size: 17px;
+    }
+
+    .icon-button {
+      width: 38px;
+      height: 38px;
+
+      border: none;
+      border-radius: 50%;
+
+      background: transparent;
+
+      color: #8696a0;
+      font-size: 18px;
+
+      cursor: pointer;
+    }
+
+    .icon-button:hover {
+      background: #2a3942;
+      color: #e9edef;
+    }
+
+    /* =========================
+       SEARCH
+    ========================== */
+
+    .search-area {
+      padding: 10px 12px;
+
+      background: #111b21;
+    }
+
+    .search {
+      height: 40px;
+
+      padding: 0 13px;
+
+      display: flex;
+      align-items: center;
+      gap: 10px;
+
+      background: #202c33;
+      border-radius: 9px;
+    }
+
+    .search i {
+      color: #8696a0;
+      font-size: 14px;
+    }
+
+    .search input {
+      width: 100%;
+
+      border: none;
+      outline: none;
+
+      background: transparent;
+
+      color: #e9edef;
+      font-size: 14px;
+    }
+
+    .search input::placeholder {
+      color: #8696a0;
+    }
+
+    /* =========================
+       CONVERSATION LIST
+    ========================== */
+
+    .conversation-list {
+      flex: 1;
+      min-height: 0;
+
+      overflow-y: auto;
+    }
+
+    .conversation-list::-webkit-scrollbar,
+    .messages::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .conversation-list::-webkit-scrollbar-thumb,
+    .messages::-webkit-scrollbar-thumb {
+      background: #374045;
+      border-radius: 10px;
+    }
+
+    .conversation {
+      min-height: 76px;
+
+      padding: 10px 13px;
+
+      display: flex;
+      align-items: center;
+      gap: 12px;
+
+      border-bottom: 1px solid #202c33;
+
+      cursor: pointer;
+
+      transition: 0.15s ease;
+    }
+
+    .conversation:hover {
+      background: #202c33;
+    }
+
+    .conversation.active {
+      background: #2a3942;
+    }
+
+    .avatar {
+      width: 48px;
+      min-width: 48px;
+      height: 48px;
+
+      border-radius: 50%;
+
+      display: flex;
+      align-items: center;
+      justify-content: center;
+
+      background: linear-gradient(
+        135deg,
+        #00a884,
+        #007f6d
+      );
+
+      color: white;
+      font-size: 18px;
+    }
+
+    .conversation-content {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .conversation-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .patient-name {
+      min-width: 0;
+
+      font-size: 14px;
+      font-weight: 600;
+
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .conversation-time {
+      flex-shrink: 0;
+
+      color: #8696a0;
+      font-size: 10px;
+    }
+
+    .conversation-bottom {
+      margin-top: 5px;
+
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .last-message {
+      flex: 1;
+      min-width: 0;
+
+      color: #8696a0;
+      font-size: 13px;
+
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .unread {
+      min-width: 20px;
+      height: 20px;
+
+      padding: 0 6px;
+
+      display: flex;
+      align-items: center;
+      justify-content: center;
+
+      border-radius: 20px;
+
+      background: #00a884;
+
+      color: white;
+
+      font-size: 10px;
+      font-weight: bold;
+    }
+
+    /* =========================
+       MAIN
+    ========================== */
+
+    .main {
+      flex: 1;
+      min-width: 0;
+      height: 100vh;
+
+      display: flex;
+      flex-direction: column;
+
+      background: #0b141a;
+    }
+
+    /* =========================
+       CHAT HEADER
+    ========================== */
+
+    .chat-header {
+      height: 64px;
+      min-height: 64px;
+
+      padding: 0 18px;
+
+      display: flex;
+      align-items: center;
+      gap: 12px;
+
+      background: #202c33;
+
+      border-bottom: 1px solid #26343c;
+    }
+
+    .header-avatar {
+      width: 42px;
+      height: 42px;
+
+      border-radius: 50%;
+
+      display: flex;
+      align-items: center;
+      justify-content: center;
+
+      background: #005c4b;
+
+      color: white;
+      font-size: 17px;
+    }
+
+    .patient-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .patient-title {
+      font-size: 15px;
+      font-weight: 500;
+
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .patient-status {
+      margin-top: 3px;
+
+      color: #8696a0;
+      font-size: 11px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    /* =========================
+       MESSAGES
+    ========================== */
+
+    .messages {
+      flex: 1;
+      min-height: 0;
+
+      overflow-y: auto;
+
+      padding: 22px 7% 25px;
+
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+
+      background-color: #0b141a;
+
+      background-image: url(
+        "https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png"
+      );
+
+      background-blend-mode: overlay;
+    }
+
+    .message {
+      width: fit-content;
+      max-width: min(72%, 720px);
+
+      padding: 8px 10px 6px;
+
+      border-radius: 9px;
+
+      font-size: 14.5px;
+      line-height: 1.5;
+
+      color: #e9edef;
+
+      box-shadow:
+        0 1px 1px rgba(0, 0, 0, 0.25);
+
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+
+      animation: messageIn 0.18s ease;
+    }
+
+    @keyframes messageIn {
+      from {
+        opacity: 0;
+        transform: translateY(5px);
       }
 
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .message.patient {
+      align-self: flex-start;
+
+      background: #202c33;
+
+      border-top-left-radius: 2px;
+    }
+
+    .message.doctor {
+      align-self: flex-end;
+
+      background: #005c4b;
+
+      border-top-right-radius: 2px;
+    }
+
+    .message-text {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .message-footer {
+      margin-top: 3px;
+
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .time {
+      color: #d9e3e7;
+      opacity: 0.65;
+
+      font-size: 10px;
+      white-space: nowrap;
+    }
+
+    .checks {
+      color: #53bdeb;
+      font-size: 11px;
+    }
+
+    /* =========================
+       NEW MESSAGE
+    ========================== */
+
+    .new-message-divider {
+      align-self: center;
+
+      margin: 12px 0 7px;
+
+      padding: 6px 15px;
+
+      border-radius: 20px;
+
+      background: #1f2c34;
+
+      color: #00a884;
+
+      font-size: 11px;
+      font-weight: 600;
+
+      box-shadow:
+        0 2px 8px rgba(0, 0, 0, 0.2);
+    }
+
+    /* =========================
+       EMPTY
+    ========================== */
+
+    .empty {
+      flex: 1;
+
+      display: flex;
+      align-items: center;
+      justify-content: center;
+
+      text-align: center;
+
+      color: #8696a0;
+    }
+
+    .empty i {
+      display: block;
+
+      margin-bottom: 14px;
+
+      font-size: 48px;
+
+      color: #374045;
+    }
+
+    .empty-title {
+      color: #c4ccd0;
+
+      font-size: 18px;
+
+      margin-bottom: 7px;
+    }
+
+    .empty-text {
+      font-size: 13px;
+    }
+
+    /* =========================
+       COMPOSER
+    ========================== */
+
+    .composer {
+      min-height: 66px;
+
+      padding: 10px 15px;
+
+      display: flex;
+      align-items: center;
+      gap: 8px;
+
+      background: #202c33;
+
+      border-top: 1px solid #26343c;
+    }
+
+    .composer-button {
+      width: 40px;
+      height: 40px;
+
+      border: none;
+      border-radius: 50%;
+
+      background: transparent;
+
+      color: #8696a0;
+
+      font-size: 19px;
+
+      cursor: pointer;
+    }
+
+    .composer-button:hover {
+      background: #2a3942;
+    }
+
+    .message-input {
+      flex: 1;
+      min-width: 0;
+
+      height: 42px;
+
+      padding: 0 15px;
+
+      border: none;
+      outline: none;
+
+      border-radius: 9px;
+
+      background: #2a3942;
+
+      color: #e9edef;
+
+      font-size: 14px;
+    }
+
+    .message-input::placeholder {
+      color: #8696a0;
+    }
+
+    .send-button {
+      color: #00a884;
+    }
+
+    .send-button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    /* =========================
+       TOAST
+    ========================== */
+
+    .toast {
+      position: fixed;
+
+      right: 22px;
+      bottom: 85px;
+
+      min-width: 270px;
+
+      padding: 12px 15px;
+
+      display: flex;
+      align-items: center;
+      gap: 10px;
+
+      border-radius: 10px;
+
+      background: #202c33;
+
+      box-shadow:
+        0 8px 30px rgba(0, 0, 0, 0.35);
+
+      transform: translateY(30px);
+      opacity: 0;
+
+      pointer-events: none;
+
+      transition: 0.25s;
+
+      z-index: 100;
+    }
+
+    .toast.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    .toast i {
+      color: #00a884;
+    }
+
+    /* =========================
+       MOBILE
+    ========================== */
+
+    @media (max-width: 800px) {
       .sidebar {
-        width: 320px;
-        background: #111b21;
-        border-right: 1px solid #222e35;
-        display: flex;
-        flex-direction: column;
-      }
-      .logo {
-        padding: 20px;
-        font-size: 20px;
-        font-weight: bold;
-        color: #e9edef;
-        background: #202c33;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-      }
-      .list {
-        flex: 1;
-        overflow-y: auto;
-        padding: 5px 0;
+        width: 290px;
+        min-width: 290px;
       }
 
-      ::-webkit-scrollbar {
-        width: 6px;
-      }
-      ::-webkit-scrollbar-thumb {
-        background: #374045;
+      .messages {
+        padding-left: 4%;
+        padding-right: 4%;
       }
 
-      .card {
-        background: transparent;
-        padding: 12px 15px;
-        cursor: pointer;
-        border-bottom: 1px solid #222e35;
-        transition: 0.1s;
+      .message {
+        max-width: 82%;
       }
-      .card:hover {
-        background: #202c33;
-      }
-      .card.active {
-        background: #2a3942;
+    }
+
+    @media (max-width: 600px) {
+      .sidebar {
+        width: 82px;
+        min-width: 82px;
       }
 
-      .main {
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-      }
-      .top {
-        padding: 10px 15px;
-        background: #202c33;
-        display: flex;
-        align-items: center;
-        height: 60px;
+      .brand span {
+        display: none;
       }
 
-      .chat {
-        flex: 1;
-        overflow-y: auto;
-        padding: 20px 5%;
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        background-color: #0b141a;
-        background-image: url("https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png");
-        background-blend-mode: overlay;
+      .sidebar-header {
+        justify-content: center;
+        padding: 0;
       }
 
-      .msg {
-        max-width: 65%;
-        padding: 6px 10px;
-        border-radius: 8px;
-        position: relative;
-        line-height: 1.4;
-        font-size: 14.5px;
-        color: #e9edef;
-        box-shadow: 0 1px 0.5px rgba(0, 0, 0, 0.13);
-      }
-      .patient {
-        background: #202c33;
-        align-self: flex-start;
-        border-top-left-radius: 0;
-      }
-      .doctor {
-        background: #005c4b;
-        align-self: flex-end;
-        border-top-right-radius: 0;
+      .search-area {
+        display: none;
       }
 
-      .msg-footer {
-        display: flex;
-        justify-content: flex-end;
-        align-items: center;
-        gap: 4px;
-        margin-top: 2px;
-      }
-      .msg .time {
-        font-size: 11px;
-        opacity: 0.6;
-      }
-      .msg .status {
-        font-size: 12px;
-        color: #53bdeb;
+      .conversation {
+        justify-content: center;
+        padding: 10px 6px;
       }
 
-      .input-area {
-        display: flex;
-        padding: 10px 15px;
-        background: #202c33;
-        gap: 10px;
-        align-items: center;
-      }
-      input {
-        flex: 1;
-        padding: 10px 15px;
-        border: none;
-        border-radius: 8px;
-        background: #2a3942;
-        color: #e9edef;
-        outline: none;
-      }
-      button {
-        background: transparent;
-        border: none;
-        color: #8696a0;
-        cursor: pointer;
-        font-size: 20px;
-      }
-      #send {
-        color: #00a884;
+      .conversation-content {
+        display: none;
       }
 
-      .debug {
-        font-size: 12px;
-        color: #999;
-        padding: 5px;
-        background: #1a1a1a;
-        margin: 5px;
-        border-radius: 4px;
+      .chat-header {
+        padding: 0 10px;
       }
-    </style>
-  </head>
 
-  <body>
-    <div class="container">
-      <div class="sidebar">
-        <div class="logo">
-          <i class="fa-solid fa-user-doctor"></i> Doctor Panel
+      .header-actions {
+        display: none;
+      }
+
+      .messages {
+        padding: 12px 7px;
+      }
+
+      .message {
+        max-width: 90%;
+        font-size: 13.5px;
+      }
+
+      .composer {
+        padding: 7px;
+      }
+
+      .composer-button {
+        width: 34px;
+        height: 34px;
+      }
+
+      .toast {
+        left: 10px;
+        right: 10px;
+        bottom: 75px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="app">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+
+    <div class="sidebar-header">
+
+      <div class="brand">
+
+        <div class="brand-icon">
+          <i class="fa-solid fa-user-doctor"></i>
         </div>
-        <div id="debug-convid" class="debug">Conversation: -</div>
-        <div class="list" id="list"></div>
+
+        <span>Doctor Chat</span>
+
       </div>
 
-      <div class="main">
-        <div class="top">
-          <h3 id="title">Select conversation</h3>
-        </div>
+      <button class="icon-button">
+        <i class="fa-solid fa-ellipsis-vertical"></i>
+      </button>
 
-        <div class="chat" id="chat"></div>
-
-        <div class="input-area">
-          <button><i class="fa-regular fa-face-smile"></i></button>
-          <button><i class="fa-solid fa-paperclip"></i></button>
-          <input id="input" placeholder="Type reply..." />
-          <button id="send"><i class="fa-solid fa-paper-plane"></i></button>
-          <button><i class="fa-solid fa-microphone"></i></button>
-        </div>
-      </div>
     </div>
 
-    <script type="module">
-      import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-      import {
-        getFirestore,
-        collection,
-        onSnapshot,
-        addDoc,
-        query,
-        orderBy,
-        doc,
-        updateDoc,
-        serverTimestamp,
-      } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-      // 🔥 CONFIG
-      const firebaseConfig = {
-        apiKey: "AIzaSyCcjxzM4cRQzSSzt2BAWgS06RN8Ek2noH4",
-        authDomain: "harmony-cycology-help.firebaseapp.com",
-        projectId: "harmony-cycology-help",
-        storageBucket: "harmony-cycology-help.firebasestorage.app",
-        messagingSenderId: "830514119152",
-        appId: "PASTE_WEB_APP_ID_HERE",
-      };
+    <div class="search-area">
 
-      const app = initializeApp(firebaseConfig);
-      const db = getFirestore(app);
+      <div class="search">
 
-      // DOM
-      const list = document.getElementById("list");
-      const chat = document.getElementById("chat");
-      const title = document.getElementById("title");
-      const input = document.getElementById("input");
-      const send = document.getElementById("send");
-      const debugConvId = document.getElementById("debug-convid");
+        <i class="fa-solid fa-magnifying-glass"></i>
 
-      let currentId = null;
-      let unsubscribe = null;
-      const doctorId = "doctor1";
+        <input
+          id="searchInput"
+          type="text"
+          placeholder="Search patients..."
+          autocomplete="off"
+        />
 
-      // Helper to format time
-      const formatTime = (ts) => {
-        if (!ts) return "";
-        const date = ts.toDate ? ts.toDate() : new Date(ts);
-        return date.toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        });
-      };
+      </div>
 
-      // ================= LOAD CONVERSATIONS =================
-      onSnapshot(collection(db, "conversations"), (snapshot) => {
-        console.log("📋 Conversations loaded:", snapshot.docs.length);
-        list.innerHTML = "";
+    </div>
 
-        snapshot.forEach((docSnap) => {
-          const data = docSnap.data();
-          const id = docSnap.id;
 
-          console.log(" Conv ID:", id);
+    <div
+      id="conversationList"
+      class="conversation-list"
+    ></div>
 
-          const div = document.createElement("div");
-          div.className = `card ${id === currentId ? "active" : ""}`;
+  </aside>
 
-          div.innerHTML = `
-<div style="display:flex; justify-content:space-between; align-items:center;">
-    <strong style="color:#e9edef">${data.userId}</strong>
-    <span style="font-size:11px; color:#8696a0;">${formatTime(data.updatedAt)}</span>
+
+  <!-- MAIN -->
+  <main class="main">
+
+    <header class="chat-header">
+
+      <div class="header-avatar">
+        <i class="fa-solid fa-user"></i>
+      </div>
+
+      <div class="patient-info">
+
+        <div
+          id="patientTitle"
+          class="patient-title"
+        >
+          Select a patient
+        </div>
+
+        <div
+          id="patientStatus"
+          class="patient-status"
+        >
+          Your conversations
+        </div>
+
+      </div>
+
+      <div class="header-actions">
+
+        <button class="icon-button">
+          <i class="fa-solid fa-video"></i>
+        </button>
+
+        <button class="icon-button">
+          <i class="fa-solid fa-phone"></i>
+        </button>
+
+        <button class="icon-button">
+          <i class="fa-solid fa-ellipsis-vertical"></i>
+        </button>
+
+      </div>
+
+    </header>
+
+
+    <!-- MESSAGES -->
+    <section
+      id="messages"
+      class="messages"
+    >
+
+      <div class="empty">
+
+        <div>
+
+          <i class="fa-regular fa-comments"></i>
+
+          <div class="empty-title">
+            Doctor Chat
+          </div>
+
+          <div class="empty-text">
+            Select a patient to view messages.
+          </div>
+
+        </div>
+
+      </div>
+
+    </section>
+
+
+    <!-- COMPOSER -->
+    <footer class="composer">
+
+      <button class="composer-button">
+        <i class="fa-regular fa-face-smile"></i>
+      </button>
+
+      <button class="composer-button">
+        <i class="fa-solid fa-paperclip"></i>
+      </button>
+
+      <input
+        id="messageInput"
+        class="message-input"
+        type="text"
+        placeholder="Type a message..."
+        autocomplete="off"
+      />
+
+      <button
+        id="sendButton"
+        class="composer-button send-button"
+      >
+        <i class="fa-solid fa-paper-plane"></i>
+      </button>
+
+    </footer>
+
+  </main>
+
 </div>
-<div style="font-size:13px; color:#8696a0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px;">
-    ${data.lastMessage || "No messages yet"}
+
+
+<!-- TOAST -->
+<div
+  id="toast"
+  class="toast"
+>
+  <i class="fa-solid fa-message"></i>
+
+  <span id="toastText">
+    New message
+  </span>
 </div>
-`;
 
-          div.onclick = () => {
-            openChat(id, data);
-            document
-              .querySelectorAll(".card")
-              .forEach((c) => c.classList.remove("active"));
-            div.classList.add("active");
-          };
 
-          list.appendChild(div);
-        });
-      });
+<script type="module">
 
-      // ================= OPEN CHAT =================
-      function openChat(id, data) {
-        currentId = id;
-        title.innerText = data.userId;
-        debugConvId.innerText = `Conversation: ${id}`;
-        console.log(" Opened conversation:", id);
+  /* =====================================================
+     FIREBASE
+  ===================================================== */
 
-        if (unsubscribe) unsubscribe();
+  import {
+    initializeApp
+  } from
+  "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 
-        const q = query(
-          collection(db, "conversations", id, "messages"),
-          orderBy("createdAt", "asc"),
+
+  import {
+    getFirestore,
+    collection,
+    onSnapshot,
+    addDoc,
+    query,
+    where,
+    updateDoc,
+    setDoc,
+    doc,
+    serverTimestamp
+  } from
+  "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+
+  /* =====================================================
+     CONFIG
+  ===================================================== */
+
+  const firebaseConfig = {
+
+    apiKey:
+      "AIzaSyCcjxzM4cRQzSSzt2BAWgS06RN8Ek2noH4",
+
+    authDomain:
+      "harmony-cycology-help.firebaseapp.com",
+
+    projectId:
+      "harmony-cycology-help",
+
+    storageBucket:
+      "harmony-cycology-help.firebasestorage.app",
+
+    messagingSenderId:
+      "830514119152",
+
+    appId:
+      "1:830514119152:web:ce9980c5e2195869e05d35"
+
+  };
+
+
+  const app =
+    initializeApp(firebaseConfig);
+
+  const db =
+    getFirestore(app);
+
+
+  /* =====================================================
+     DOCTOR ID
+  ===================================================== */
+
+  const doctorId =
+    "doctor1";
+
+
+  /* =====================================================
+     DOM
+  ===================================================== */
+
+  const conversationList =
+    document.getElementById(
+      "conversationList"
+    );
+
+  const messagesContainer =
+    document.getElementById(
+      "messages"
+    );
+
+  const patientTitle =
+    document.getElementById(
+      "patientTitle"
+    );
+
+  const patientStatus =
+    document.getElementById(
+      "patientStatus"
+    );
+
+  const messageInput =
+    document.getElementById(
+      "messageInput"
+    );
+
+  const sendButton =
+    document.getElementById(
+      "sendButton"
+    );
+
+  const searchInput =
+    document.getElementById(
+      "searchInput"
+    );
+
+  const toast =
+    document.getElementById(
+      "toast"
+    );
+
+  const toastText =
+    document.getElementById(
+      "toastText"
+    );
+
+
+  /* =====================================================
+     STATE
+  ===================================================== */
+
+  let allConversations = [];
+
+  let currentConversationId =
+    null;
+
+  let currentConversationData =
+    null;
+
+  let conversationUnsubscribe =
+    null;
+
+  let mainMessagesUnsubscribe =
+    null;
+
+  let subMessagesUnsubscribe =
+    null;
+
+  let currentMessages = new Map();
+
+
+  /* =====================================================
+     TIME
+  ===================================================== */
+
+  function getTimestampValue(
+    timestamp
+  ) {
+
+    if (!timestamp) {
+      return 0;
+    }
+
+    try {
+
+      if (
+        typeof timestamp.toMillis ===
+        "function"
+      ) {
+
+        return timestamp.toMillis();
+
+      }
+
+      if (
+        typeof timestamp.toDate ===
+        "function"
+      ) {
+
+        return timestamp.toDate()
+          .getTime();
+
+      }
+
+      if (
+        timestamp instanceof Date
+      ) {
+
+        return timestamp.getTime();
+
+      }
+
+      if (
+        typeof timestamp === "number"
+      ) {
+
+        return timestamp;
+
+      }
+
+      return new Date(
+        timestamp
+      ).getTime();
+
+    } catch {
+
+      return 0;
+
+    }
+
+  }
+
+
+  function formatTime(
+    timestamp
+  ) {
+
+    const value =
+      getTimestampValue(
+        timestamp
+      );
+
+
+    if (!value) {
+      return "";
+    }
+
+
+    return new Date(
+      value
+    ).toLocaleTimeString(
+      [],
+      {
+        hour: "2-digit",
+        minute: "2-digit"
+      }
+    );
+
+  }
+
+
+  /* =====================================================
+     TOAST
+  ===================================================== */
+
+  function showToast(
+    text
+  ) {
+
+    toastText.textContent =
+      text;
+
+    toast.classList.add(
+      "show"
+    );
+
+    setTimeout(
+      () => {
+
+        toast.classList.remove(
+          "show"
         );
 
-        unsubscribe = onSnapshot(q, (snapshot) => {
-          chat.innerHTML = "";
+      },
+      3500
+    );
 
-          snapshot.forEach((docSnap) => {
-            const msg = docSnap.data();
-            if (!msg.createdAt) return;
+  }
 
-            const div = document.createElement("div");
-            div.className =
-              msg.sender === "doctor" ? "msg doctor" : "msg patient";
 
-            div.innerHTML = `
-    <div class="text">${msg.text}</div>
-    <div class="msg-footer">
-        <span class="time">${formatTime(msg.createdAt)}</span>
-        ${msg.sender === "doctor" ? '<span class="status"><i class="fa-solid fa-check-double"></i></span>' : ""}
-    </div>
-`;
+  /* =====================================================
+     CONVERSATION LIST
+  ===================================================== */
 
-            chat.appendChild(div);
-          });
+  conversationUnsubscribe =
+    onSnapshot(
+      collection(
+        db,
+        "conversations"
+      ),
 
-          chat.scrollTop = chat.scrollHeight;
-        });
-      }
+      snapshot => {
 
-      // ================= SEND MESSAGE =================
-      async function sendMessage() {
-        if (!currentId) {
-          alert("Please select a conversation");
-          return;
-        }
+        allConversations =
+          snapshot.docs.map(
+            item => ({
 
-        const text = input.value.trim();
-        if (!text) return;
+              id:
+                item.id,
 
-        try {
-          console.log(" Sending message to conversation:", currentId);
-          console.log(" Message format being sent:");
+              data:
+                item.data()
 
-          // ✅ THE CRITICAL PART: conversationId MUST match what patient app expects
-          // Patient app expects: "${patientUid}_${doctorId}"
-          // Doctor sees this in sidebar, so use it directly
-
-          const messageData = {
-            conversationId: currentId, // EXACT same format as sidebar
-            sender: "doctor",
-            senderId: doctorId,
-            receiverId: currentId.split("_")[0], // Extract patient UID from conversationId
-            text: text,
-            timestamp: serverTimestamp(),
-            createdAt: serverTimestamp(),
-            read: false,
-            readAt: null,
-          };
-
-          console.log(" Message to send:", messageData);
-
-          // ✅ WRITE TO BOTH PLACES (main messages collection AND conversation subcollection)
-
-          // 1️⃣ Write to main "messages" collection (patient app queries this)
-          const mainRef = await addDoc(collection(db, "messages"), messageData);
-          console.log("✅ Saved to main messages collection:", mainRef.id);
-
-          // 2️⃣ Write to conversation subcollection (for UI display)
-          await addDoc(
-            collection(db, "conversations", currentId, "messages"),
-            messageData,
+            })
           );
-          console.log("✅ Saved to conversation subcollection");
 
-          // 3️⃣ Update conversation lastMessage
-          await updateDoc(doc(db, "conversations", currentId), {
-            lastMessage: text,
-            updatedAt: serverTimestamp(),
-          });
-          console.log("✅ Updated conversation lastMessage");
 
-          console.log(" Message sent successfully!");
-          input.value = "";
-        } catch (error) {
-          console.error("❌ Error sending message:", error);
-          alert("Failed to send message: " + error.message);
-        }
+        /*
+          Sort locally.
+
+          This avoids requiring a Firestore
+          composite index.
+        */
+
+        allConversations.sort(
+          (a, b) => {
+
+            return (
+              getTimestampValue(
+                b.data.updatedAt
+              ) -
+              getTimestampValue(
+                a.data.updatedAt
+              )
+            );
+
+          }
+        );
+
+
+        renderConversations(
+          allConversations
+        );
+
+      },
+
+      error => {
+
+        console.error(
+          "Conversation listener:",
+          error
+        );
+
+
+        conversationList.innerHTML = `
+          <div style="
+            padding:30px;
+            text-align:center;
+            color:#8696a0;
+            font-size:13px;
+          ">
+            Unable to load conversations.
+            <br><br>
+            ${escapeHtml(error.message)}
+          </div>
+        `;
+
       }
+    );
 
-      // EVENTS
-      send.onclick = sendMessage;
 
-      input.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          sendMessage();
-        }
-      });
-
-      console.log(" Doctor panel initialized. Listening for conversations...");
-    </script>
-  </body>
-</html>
+  /* =====================================================
+    
