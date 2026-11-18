@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-  <title>Doctor Chat Admin</title>
+  <title>Sikio-Chart Doctor Support</title>
+  <link rel="icon" href="./assets/images/icon.png" />
 
   <link
     rel="stylesheet"
@@ -41,6 +42,134 @@
       display: flex;
       overflow: hidden;
       background: #111b21;
+    }
+
+    .app[hidden] {
+      display: none;
+    }
+
+    .auth-screen {
+      min-height: 100vh;
+      padding: 24px;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(circle at top left, rgba(0, 168, 132, 0.18), transparent 38%),
+        #0b141a;
+    }
+
+    .auth-card {
+      width: min(100%, 430px);
+      padding: 32px;
+      border: 1px solid #26343c;
+      border-radius: 20px;
+      background: #111b21;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
+    }
+
+    .auth-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .auth-brand img,
+    .brand-logo {
+      width: 48px;
+      height: 48px;
+      object-fit: contain;
+      border-radius: 14px;
+      background: #fff;
+    }
+
+    .auth-brand h1 {
+      font-size: 20px;
+    }
+
+    .auth-subtitle,
+    .auth-hint {
+      color: #aab7bf;
+      line-height: 1.5;
+    }
+
+    .auth-subtitle {
+      margin-bottom: 22px;
+    }
+
+    .auth-form {
+      display: grid;
+      gap: 13px;
+    }
+
+    .auth-form[hidden],
+    [hidden] {
+      display: none !important;
+    }
+
+    .auth-input {
+      width: 100%;
+      height: 46px;
+      padding: 0 13px;
+      border: 1px solid #37464e;
+      border-radius: 9px;
+      outline: none;
+      background: #202c33;
+      color: #e9edef;
+      font-size: 14px;
+    }
+
+    .auth-input:focus {
+      border-color: #00a884;
+    }
+
+    .primary-button,
+    .secondary-button {
+      min-height: 44px;
+      padding: 0 16px;
+      border: 0;
+      border-radius: 9px;
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    .primary-button {
+      background: #00a884;
+      color: #062d27;
+    }
+
+    .primary-button:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+
+    .secondary-button {
+      background: transparent;
+      color: #61d8bc;
+    }
+
+    .auth-hint {
+      margin-top: 16px;
+      font-size: 13px;
+    }
+
+    .auth-error {
+      min-height: 18px;
+      color: #ff9a9a;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    .header-doctor {
+      margin-left: auto;
+      color: #aab7bf;
+      font-size: 13px;
+    }
+
+    .header-tools {
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
 
     /* =========================
@@ -189,6 +318,7 @@
     }
 
     .conversation {
+      width: 100%;
       min-height: 76px;
 
       padding: 10px 13px;
@@ -198,8 +328,14 @@
       gap: 12px;
 
       border-bottom: 1px solid #202c33;
+      border-left: 0;
+      border-right: 0;
 
       cursor: pointer;
+      color: inherit;
+      text-align: left;
+      font: inherit;
+      background: transparent;
 
       transition: 0.15s ease;
     }
@@ -746,7 +882,35 @@
 
 <body>
 
-<div class="app">
+<section id="authGate" class="auth-screen">
+  <div class="auth-card">
+    <div class="auth-brand">
+      <img src="./assets/images/icon.png" alt="Sikio-Chart logo" />
+      <h1>Sikio-Chart Doctor Support</h1>
+    </div>
+    <p id="authSubtitle" class="auth-subtitle">
+      Sign in to manage your patient conversations.
+    </p>
+    <form id="loginForm" class="auth-form">
+      <input id="loginEmail" class="auth-input" type="email" placeholder="Email address" autocomplete="email" required />
+      <input id="loginPassword" class="auth-input" type="password" placeholder="Password" autocomplete="current-password" required />
+      <button id="loginButton" class="primary-button" type="submit">Sign in</button>
+      <button id="showSignupButton" class="secondary-button" type="button">Sign up with doctor code</button>
+    </form>
+    <form id="signupForm" class="auth-form" hidden>
+      <input id="signupName" class="auth-input" type="text" placeholder="Full name" autocomplete="name" required />
+      <input id="signupCode" class="auth-input" type="password" placeholder="Private doctor activation code" autocomplete="off" maxlength="5" aria-label="Private doctor activation code" required />
+      <input id="signupEmail" class="auth-input" type="email" placeholder="Email address" autocomplete="email" required />
+      <input id="signupPassword" class="auth-input" type="password" placeholder="Password (at least 8 characters)" autocomplete="new-password" minlength="8" required />
+      <button id="signupButton" class="primary-button" type="submit">Create doctor account</button>
+      <button id="showLoginButton" class="secondary-button" type="button">Back to sign in</button>
+    </form>
+    <p id="authHint" class="auth-hint"></p>
+    <p id="authError" class="auth-error" role="alert"></p>
+  </div>
+</section>
+
+<div id="doctorApp" class="app" hidden>
 
   <!-- SIDEBAR -->
   <aside class="sidebar">
@@ -755,17 +919,19 @@
 
       <div class="brand">
 
-        <div class="brand-icon">
-          <i class="fa-solid fa-user-doctor"></i>
-        </div>
-
-        <span>Doctor Chat</span>
+        <img class="brand-logo" src="./assets/images/icon.png" alt="Sikio-Chart" />
+        <span>Sikio-Chart Doctor Support</span>
 
       </div>
 
-      <button class="icon-button">
-        <i class="fa-solid fa-ellipsis-vertical"></i>
-      </button>
+      <div class="header-tools">
+        <button id="inviteDoctorButton" class="icon-button" title="Create doctor invite" aria-label="Create doctor invite" hidden>
+          <i class="fa-solid fa-user-plus"></i>
+        </button>
+        <button id="signOutButton" class="icon-button" title="Sign out" aria-label="Sign out">
+          <i class="fa-solid fa-right-from-bracket"></i>
+        </button>
+      </div>
 
     </div>
 
@@ -818,7 +984,7 @@
           id="patientStatus"
           class="patient-status"
         >
-          Your conversations
+          Sign in to load conversations
         </div>
 
       </div>
@@ -886,11 +1052,13 @@
         type="text"
         placeholder="Type a message..."
         autocomplete="off"
+        disabled
       />
 
       <button
         id="sendButton"
         class="composer-button send-button"
+        disabled
       >
         <i class="fa-solid fa-paper-plane"></i>
       </button>
@@ -924,8 +1092,18 @@
   import {
     initializeApp
   } from
-  "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  "https://www.gstatic.com/firebasejs/12.12.1/firebase-app.js";
 
+  import {
+    createUserWithEmailAndPassword,
+    onAuthStateChanged,
+    signInWithEmailAndPassword,
+    sendEmailVerification,
+    updateProfile,
+    signOut,
+    getAuth
+  } from
+  "https://www.gstatic.com/firebasejs/12.12.1/firebase-auth.js";
 
   import {
     getFirestore,
@@ -937,9 +1115,16 @@
     updateDoc,
     setDoc,
     doc,
-    serverTimestamp
+    serverTimestamp,
+    getDoc
   } from
-  "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+  "https://www.gstatic.com/firebasejs/12.12.1/firebase-firestore.js";
+
+  import {
+    getFunctions,
+    httpsCallable
+  } from
+  "https://www.gstatic.com/firebasejs/12.12.1/firebase-functions.js";
 
 
   /* =====================================================
@@ -975,18 +1160,36 @@
   const db =
     getFirestore(app);
 
+  const auth =
+    getAuth(app);
 
-  /* =====================================================
-     DOCTOR ID
-  ===================================================== */
-
-  const doctorId =
-    "doctor1";
+  const functions =
+    getFunctions(app, "us-central1");
 
 
   /* =====================================================
      DOM
   ===================================================== */
+
+  const authGate = document.getElementById("authGate");
+  const doctorApp = document.getElementById("doctorApp");
+  const authSubtitle = document.getElementById("authSubtitle");
+  const authHint = document.getElementById("authHint");
+  const authError = document.getElementById("authError");
+  const loginForm = document.getElementById("loginForm");
+  const signupForm = document.getElementById("signupForm");
+  const loginEmail = document.getElementById("loginEmail");
+  const loginPassword = document.getElementById("loginPassword");
+  const signupName = document.getElementById("signupName");
+  const signupCode = document.getElementById("signupCode");
+  const signupEmail = document.getElementById("signupEmail");
+  const signupPassword = document.getElementById("signupPassword");
+  const loginButton = document.getElementById("loginButton");
+  const signupButton = document.getElementById("signupButton");
+  const showSignupButton = document.getElementById("showSignupButton");
+  const showLoginButton = document.getElementById("showLoginButton");
+  const inviteDoctorButton = document.getElementById("inviteDoctorButton");
+  const signOutButton = document.getElementById("signOutButton");
 
   const conversationList =
     document.getElementById(
@@ -1033,6 +1236,49 @@
       "toastText"
     );
 
+  const inviteStorageKey = "sikioDoctorInvite";
+  const inviteFromLink =
+    new URLSearchParams(window.location.search).get("invite") ||
+    new URLSearchParams(window.location.hash.slice(1)).get("invite");
+  const isValidInviteToken = token =>
+    typeof token === "string" && /^2060[A-Z]$/.test(token);
+  const storedInviteToken = sessionStorage.getItem(inviteStorageKey);
+  if (inviteFromLink && !isValidInviteToken(inviteFromLink)) {
+    sessionStorage.removeItem(inviteStorageKey);
+    authError.textContent =
+      "This invitation link is invalid. Ask the administrator for a new one.";
+  } else if (storedInviteToken && !isValidInviteToken(storedInviteToken)) {
+    sessionStorage.removeItem(inviteStorageKey);
+  }
+  let inviteToken = isValidInviteToken(inviteFromLink)
+    ? inviteFromLink
+    : isValidInviteToken(storedInviteToken)
+      ? storedInviteToken
+      : null;
+
+  if (inviteToken) {
+    signupCode.value = inviteToken;
+    sessionStorage.setItem(inviteStorageKey, inviteToken);
+    authSubtitle.textContent =
+      "Use your assigned one-time doctor code to register and activate your account.";
+    authHint.textContent =
+      "The code is tied to the invited email and can only be used once.";
+  } else if (!inviteFromLink || isValidInviteToken(inviteFromLink)) {
+    authHint.textContent =
+      "Doctor registration requires a one-time activation code assigned by the Sikio-Chart administrator.";
+  }
+  if (inviteFromLink) {
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete("invite");
+    cleanUrl.hash = "";
+    window.history.replaceState({}, "", cleanUrl);
+  }
+
+  const createDoctorInvite =
+    httpsCallable(functions, "createDoctorInvite");
+  const redeemDoctorInvite =
+    httpsCallable(functions, "redeemDoctorInvite");
+
 
   /* =====================================================
      STATE
@@ -1055,7 +1301,9 @@
   let subMessagesUnsubscribe =
     null;
 
-  let currentMessages = new Map();
+  let currentUser = null;
+  let authOperation = false;
+  let messageSending = false;
 
 
   /* =====================================================
@@ -1177,86 +1425,482 @@
   }
 
 
-  /* =====================================================
-     CONVERSATION LIST
-  ===================================================== */
+  function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, character => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      "\"": "&quot;",
+      "'": "&#39;"
+    })[character]);
+  }
 
-  conversationUnsubscribe =
-    onSnapshot(
-      collection(
-        db,
-        "conversations"
-      ),
+  function stopListeners() {
+    conversationUnsubscribe?.();
+    mainMessagesUnsubscribe?.();
+    subMessagesUnsubscribe?.();
+    conversationUnsubscribe = null;
+    mainMessagesUnsubscribe = null;
+    subMessagesUnsubscribe = null;
+  }
 
-      snapshot => {
+  function renderConversations(conversations) {
+    const searchTerm = searchInput.value.trim().toLowerCase();
+    const visibleConversations = conversations.filter(({ data }) => {
+      const name = data.patientName || data.userName || data.userId || "";
+      return `${name} ${data.lastMessage || ""}`.toLowerCase().includes(searchTerm);
+    });
 
-        allConversations =
-          snapshot.docs.map(
-            item => ({
+    conversationList.replaceChildren();
+    if (!visibleConversations.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty-text";
+      empty.style.cssText = "padding:24px;color:#8696a0;text-align:center";
+      empty.textContent = conversations.length
+        ? "No patients match your search."
+        : "Your patient conversations will appear here.";
+      conversationList.append(empty);
+      return;
+    }
 
-              id:
-                item.id,
-
-              data:
-                item.data()
-
-            })
-          );
-
-
-        /*
-          Sort locally.
-
-          This avoids requiring a Firestore
-          composite index.
-        */
-
-        allConversations.sort(
-          (a, b) => {
-
-            return (
-              getTimestampValue(
-                b.data.updatedAt
-              ) -
-              getTimestampValue(
-                a.data.updatedAt
-              )
-            );
-
-          }
-        );
-
-
-        renderConversations(
-          allConversations
-        );
-
-      },
-
-      error => {
-
-        console.error(
-          "Conversation listener:",
-          error
-        );
-
-
-        conversationList.innerHTML = `
-          <div style="
-            padding:30px;
-            text-align:center;
-            color:#8696a0;
-            font-size:13px;
-          ">
-            Unable to load conversations.
-            <br><br>
-            ${escapeHtml(error.message)}
+    for (const conversation of visibleConversations) {
+      const { id, data } = conversation;
+      const patientId = String(data.userId || "");
+      const patientName =
+        data.patientName ||
+        data.userName ||
+        `Patient ${patientId.slice(0, 7)}`;
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className =
+        `conversation${id === currentConversationId ? " active" : ""}`;
+      item.dataset.conversationId = id;
+      item.innerHTML = `
+        <div class="avatar"><i class="fa-solid fa-user"></i></div>
+        <div class="conversation-content">
+          <div class="conversation-top">
+            <div class="patient-name">${escapeHtml(patientName)}</div>
+            <div class="conversation-time">${escapeHtml(formatTime(data.updatedAt))}</div>
           </div>
-        `;
+          <div class="conversation-bottom">
+            <div class="last-message">${escapeHtml(data.lastMessage || "Start a conversation")}</div>
+          </div>
+        </div>`;
+      conversationList.append(item);
+    }
+  }
 
+  function renderMessages(messages) {
+    messagesContainer.replaceChildren();
+    if (!messages.length) {
+      messagesContainer.innerHTML = `
+        <div class="empty">
+          <div>
+            <i class="fa-regular fa-comments"></i>
+            <div class="empty-title">Sikio-Chart Doctor Support</div>
+            <div class="empty-text">Send a message to start the conversation.</div>
+          </div>
+        </div>`;
+      return;
+    }
+
+    for (const message of messages) {
+      const isDoctor = message.senderId === currentUser?.uid;
+      const bubble = document.createElement("div");
+      bubble.className = `message ${isDoctor ? "doctor" : "patient"}`;
+      const text = document.createElement("div");
+      text.className = "message-text";
+      text.textContent = message.deleted ? "Message deleted" : message.text;
+      const footer = document.createElement("div");
+      footer.className = "message-footer";
+      const time = document.createElement("span");
+      time.className = "time";
+      time.textContent = formatTime(message.timestamp);
+      footer.append(time);
+      if (isDoctor) {
+        const status = document.createElement("span");
+        status.className = "checks";
+        status.textContent = message.read ? "✓✓" : "✓";
+        footer.append(status);
       }
+      bubble.append(text, footer);
+      messagesContainer.append(bubble);
+    }
+    messagesContainer.scrollTop = messagesContainer.scrollHeight;
+  }
+
+  function loadConversationMessages(conversationId) {
+    mainMessagesUnsubscribe?.();
+    subMessagesUnsubscribe?.();
+    const messagesQuery = query(
+      collection(db, "messages"),
+      where("conversationId", "==", conversationId)
     );
 
+    mainMessagesUnsubscribe = onSnapshot(
+      messagesQuery,
+      snapshot => {
+        const messages = snapshot.docs
+          .map(item => ({ id: item.id, ...item.data() }))
+          .sort((a, b) =>
+            getTimestampValue(a.timestamp) - getTimestampValue(b.timestamp)
+          );
+        renderMessages(messages);
 
-  /* =====================================================
-    
+        for (const item of snapshot.docs) {
+          const message = item.data();
+          if (message.senderId !== currentUser.uid && !message.read) {
+            updateDoc(item.ref, {
+              read: true,
+              readAt: serverTimestamp()
+            }).catch(error => {
+              console.error("Could not mark message as read:", error);
+            });
+          }
+        }
+      },
+      error => {
+        console.error("Message listener failed:", error);
+        showToast("Unable to load this conversation.");
+      }
+    );
+  }
+
+  async function selectConversation(conversationId) {
+    const selected = allConversations.find(item => item.id === conversationId);
+    if (!selected) return;
+
+    currentConversationId = selected.id;
+    currentConversationData = selected.data;
+    renderConversations(allConversations);
+    messageInput.disabled = false;
+    sendButton.disabled = false;
+    patientStatus.textContent = "Sikio-Chart support conversation";
+
+    const patientId = selected.data.userId;
+    patientTitle.textContent =
+      selected.data.patientName ||
+      selected.data.userName ||
+      `Patient ${String(patientId || "").slice(0, 7)}`;
+
+    if (patientId) {
+      try {
+        const patientDoc = await getDoc(doc(db, "users", patientId));
+        if (
+          patientDoc.exists() &&
+          currentConversationId === selected.id
+        ) {
+          const patient = patientDoc.data();
+          patientTitle.textContent =
+            patient.name || patient.displayName || patientTitle.textContent;
+        }
+      } catch (error) {
+        console.warn("Patient profile is not available:", error);
+      }
+    }
+
+    loadConversationMessages(selected.id);
+  }
+
+  function listenForConversations(user) {
+    conversationUnsubscribe?.();
+    const conversationsQuery = query(
+      collection(db, "conversations"),
+      where("doctorId", "==", user.uid)
+    );
+
+    conversationUnsubscribe = onSnapshot(
+      conversationsQuery,
+      snapshot => {
+        allConversations = snapshot.docs.map(item => ({
+          id: item.id,
+          data: item.data()
+        }));
+        allConversations.sort(
+          (a, b) =>
+            getTimestampValue(b.data.updatedAt) -
+            getTimestampValue(a.data.updatedAt)
+        );
+        renderConversations(allConversations);
+        if (
+          currentConversationId &&
+          !allConversations.some(item => item.id === currentConversationId)
+        ) {
+          currentConversationId = null;
+          currentConversationData = null;
+          mainMessagesUnsubscribe?.();
+          messagesContainer.innerHTML = `
+            <div class="empty">
+              <div>
+                <i class="fa-regular fa-comments"></i>
+                <div class="empty-title">Sikio-Chart Doctor Support</div>
+                <div class="empty-text">Select a patient to view messages.</div>
+              </div>
+            </div>`;
+        }
+      },
+      error => {
+        console.error("Conversation listener failed:", error);
+        conversationList.textContent =
+          "Unable to load conversations. Check your account permissions.";
+      }
+    );
+  }
+
+  async function finishDoctorSignIn(user) {
+    currentUser = user;
+    let tokenResult = await user.getIdTokenResult();
+    if (!tokenResult.claims.doctor && inviteToken) {
+      await redeemDoctorInvite({ token: inviteToken });
+      await user.getIdToken(true);
+      tokenResult = await user.getIdTokenResult(true);
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete("invite");
+      window.history.replaceState({}, "", cleanUrl);
+    }
+
+    if (!tokenResult.claims.doctor) {
+      throw new Error(
+        "Sign-in succeeded, but this account is not activated for the doctor portal. Choose “Sign up with doctor code” and use the one-time code assigned to this email."
+      );
+    }
+
+    sessionStorage.removeItem(inviteStorageKey);
+    inviteToken = null;
+    signupCode.value = "";
+    authGate.hidden = true;
+    doctorApp.hidden = false;
+    inviteDoctorButton.hidden = !tokenResult.claims.doctorAdmin;
+    patientStatus.textContent = user.email || "Doctor account";
+    listenForConversations(user);
+  }
+
+  async function showAuthError(error) {
+    console.error("Doctor portal authentication failed:", error);
+    authGate.hidden = false;
+    doctorApp.hidden = true;
+    const errorMessages = {
+      "auth/internal-error":
+        "Firebase Authentication returned an internal error. Check that Email/Password sign-in is enabled and this portal's domain is listed under Firebase Authentication > Settings > Authorized domains.",
+      "auth/operation-not-allowed":
+        "Email/Password sign-in is disabled. Enable it under Firebase Authentication > Sign-in method.",
+      "auth/unauthorized-domain":
+        "This portal's domain is not authorized in Firebase Authentication > Settings > Authorized domains.",
+      "auth/invalid-api-key":
+        "The portal's Firebase API key is invalid. Check its Firebase configuration.",
+      "auth/network-request-failed":
+        "Could not reach Firebase Authentication. Check your internet connection and try again.",
+      "auth/invalid-credential":
+        "The email or password is incorrect. If this is a new doctor account, verify its email first.",
+      "functions/not-found":
+        "Doctor activation is not available yet. Deploy the Firebase Functions, then try again.",
+      "functions/internal":
+        "Doctor activation could not reach Firebase Functions. This is a server deployment/configuration issue, not a password problem. Ask the administrator to deploy the doctor functions to the configured Firebase project and region.",
+      "functions/unavailable":
+        "The doctor activation service is temporarily unavailable. Try again later."
+    };
+    authError.textContent =
+      errorMessages[error.code] || error.message || "Unable to sign in.";
+    try {
+      await signOut(auth);
+    } catch (signOutError) {
+      console.error("Could not clear unauthorized session:", signOutError);
+    }
+  }
+
+  function setAuthBusy(busy, button) {
+    button.disabled = busy;
+    button.textContent = busy ? "Please wait..." : button.dataset.label;
+  }
+
+  loginButton.dataset.label = "Sign in";
+  signupButton.dataset.label = "Create doctor account";
+
+  loginForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    authError.textContent = "";
+    authOperation = true;
+    setAuthBusy(true, loginButton);
+    try {
+      const credential = await signInWithEmailAndPassword(
+        auth,
+        loginEmail.value.trim(),
+        loginPassword.value
+      );
+      await finishDoctorSignIn(credential.user);
+    } catch (error) {
+      await showAuthError(error);
+    } finally {
+      authOperation = false;
+      setAuthBusy(false, loginButton);
+    }
+  });
+
+  signupForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    authError.textContent = "";
+    const enteredCode = signupCode.value.trim().toUpperCase();
+    if (!/^2060[A-Z]$/.test(enteredCode)) {
+      authError.textContent =
+        "Enter the one-time doctor activation code you were given.";
+      return;
+    }
+    inviteToken = enteredCode;
+    sessionStorage.setItem(inviteStorageKey, enteredCode);
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete("invite");
+    cleanUrl.hash = "";
+    window.history.replaceState({}, "", cleanUrl);
+    authOperation = true;
+    setAuthBusy(true, signupButton);
+    try {
+      const credential = await createUserWithEmailAndPassword(
+        auth,
+        signupEmail.value.trim(),
+        signupPassword.value
+      );
+      await updateProfile(credential.user, {
+        displayName: signupName.value.trim()
+      });
+      await sendEmailVerification(credential.user);
+      await signOut(auth);
+      authError.textContent =
+        "Check your email and verify your address. Then return to this page and sign in to activate your doctor account.";
+    } catch (error) {
+      await showAuthError(error);
+    } finally {
+      authOperation = false;
+      setAuthBusy(false, signupButton);
+    }
+  });
+
+  showSignupButton.addEventListener("click", () => {
+    loginForm.hidden = true;
+    signupForm.hidden = false;
+    authError.textContent = "";
+  });
+
+  showLoginButton.addEventListener("click", () => {
+    signupForm.hidden = true;
+    loginForm.hidden = false;
+    authError.textContent = "";
+  });
+
+  inviteDoctorButton.addEventListener("click", async () => {
+    const email = window.prompt("Enter the invited doctor's email address:");
+    if (!email || !email.trim()) return;
+    inviteDoctorButton.disabled = true;
+    try {
+      const result = await createDoctorInvite({ email: email.trim() });
+      if (result.data.email !== email.trim().toLowerCase()) {
+        throw new Error("The generated invitation email did not match.");
+      }
+      const inviteUrl = new URL(window.location.href);
+      inviteUrl.search = "";
+      inviteUrl.hash = `invite=${encodeURIComponent(result.data.token)}`;
+      window.prompt(
+        "Copy this one-time doctor invitation link and send it to the invited doctor:",
+        inviteUrl.toString()
+      );
+    } catch (error) {
+      console.error("Could not create doctor invitation:", error);
+      showToast(error.message || "Could not create invitation.");
+    } finally {
+      inviteDoctorButton.disabled = false;
+    }
+  });
+
+  signOutButton.addEventListener("click", async () => {
+    stopListeners();
+    currentUser = null;
+    currentConversationId = null;
+    currentConversationData = null;
+    allConversations = [];
+    messagesContainer.replaceChildren();
+    conversationList.replaceChildren();
+    try {
+      await signOut(auth);
+    } catch (error) {
+      console.error("Doctor sign out failed:", error);
+      showToast("Could not sign out. Please try again.");
+    }
+  });
+
+  conversationList.addEventListener("click", event => {
+    const item = event.target.closest("[data-conversation-id]");
+    if (item) void selectConversation(item.dataset.conversationId);
+  });
+
+  searchInput.addEventListener("input", () => {
+    renderConversations(allConversations);
+  });
+
+  async function sendMessage() {
+    const text = messageInput.value.trim();
+    if (!text || !currentUser || !currentConversationId || messageSending) {
+      return;
+    }
+    messageSending = true;
+    sendButton.disabled = true;
+    try {
+      const conversationRef = doc(db, "conversations", currentConversationId);
+      await setDoc(
+        conversationRef,
+        {
+          lastMessage: text,
+          updatedAt: serverTimestamp()
+        },
+        { merge: true }
+      );
+      await addDoc(collection(db, "messages"), {
+        conversationId: currentConversationId,
+        sender: "doctor",
+        senderId: currentUser.uid,
+        receiverId: currentConversationData.userId,
+        text,
+        timestamp: serverTimestamp(),
+        read: false,
+        readAt: null
+      });
+      messageInput.value = "";
+    } catch (error) {
+      console.error("Doctor message could not be sent:", error);
+      showToast(error.message || "Message could not be sent.");
+    } finally {
+      messageSending = false;
+      sendButton.disabled = !currentConversationId;
+    }
+  }
+
+  sendButton.addEventListener("click", () => void sendMessage());
+  messageInput.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      void sendMessage();
+    }
+  });
+
+  onAuthStateChanged(auth, async user => {
+    if (!user || authOperation) {
+      if (!user) {
+        stopListeners();
+        currentUser = null;
+        doctorApp.hidden = true;
+        authGate.hidden = false;
+      }
+      return;
+    }
+    authOperation = true;
+    try {
+      await finishDoctorSignIn(user);
+      authError.textContent = "";
+    } catch (error) {
+      await showAuthError(error);
+    } finally {
+      authOperation = false;
+    }
+  });
+
+</script>
+</body>
+</html>

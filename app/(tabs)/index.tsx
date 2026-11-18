@@ -768,9 +768,11 @@ export default function HomeScreen() {
 
       <ThemedView style={[styles.liveCard, darkMode && styles.liveCardDark]}>
         <View style={styles.liveContent}>
-          <ThemedText style={[styles.liveBadge, darkMode && styles.liveBadgeDark]}>LOVE & WELLBEING SUPPORT</ThemedText>
+          <ThemedText style={[styles.liveBadge, darkMode && styles.liveBadgeDark]}>
+            SIKIO-CHART CONNECTS YOU WITH DOCTORS WORLDWIDE
+          </ThemedText>
           <ThemedText style={[styles.liveText, darkMode && styles.liveTextDark]}>
-            Speak with a supportive professional whenever you need guidance, care, or encouragement.
+            Find professional health guidance and support wherever you are.
           </ThemedText>
         </View>
         <Image

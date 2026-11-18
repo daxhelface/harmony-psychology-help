@@ -21,7 +21,6 @@ import {
     collection,
     doc,
     onSnapshot,
-    orderBy,
     query,
     serverTimestamp,
     setDoc,
@@ -39,6 +38,13 @@ type Message = {
   isDelivered?: boolean;
 };
 
+type Doctor = {
+  id: string;
+  name: string;
+  email: string;
+  specialty?: string;
+};
+
 export default function ChatScreen() {
   const { user } = useAuth();
   const { darkMode } = useAppTheme();
@@ -46,21 +52,51 @@ export default function ChatScreen() {
   const [messageText, setMessageText] = useState("");
   const [loadingMessages, setLoadingMessages] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editText, setEditText] = useState("");
   const scrollViewRef = useRef<ScrollView>(null);
   const [tempMessageId, setTempMessageId] = useState<string | null>(null);
-
-  // Doctor ID - hardcoded for now, can be made dynamic later
-  const doctorId = "doctor1";
-  const conversationId = user ? `${user.uid}_${doctorId}` : "";
+  const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [selectedDoctorId, setSelectedDoctorId] = useState("");
+  const selectedDoctor =
+    doctors.find((doctor) => doctor.id === selectedDoctorId) ?? null;
 
   useEffect(() => {
-    console.log("👤 Current user UID:", user?.uid);
-    console.log("👨‍⚕️ Doctor ID:", doctorId);
-    if (user?.uid) {
-      console.log(" Looking for conversations: ", `${user.uid}_${doctorId}`);
+    if (!user) {
+      return;
     }
-  }, [user?.uid]);
+
+    const doctorsQuery = query(
+      collection(db, "doctors"),
+      where("active", "==", true),
+    );
+    return onSnapshot(
+      doctorsQuery,
+      (snapshot) => {
+        const activeDoctors = snapshot.docs.map((doctorDoc) => {
+          const data = doctorDoc.data();
+          return {
+            id: doctorDoc.id,
+            name: data.displayName || data.name || "Doctor",
+            email: data.email || "",
+            specialty: data.specialty || "",
+          };
+        });
+        setDoctors(activeDoctors);
+        if (activeDoctors.length === 0) {
+          setMessages([]);
+          setLoadingMessages(false);
+        }
+        setSelectedDoctorId((current) =>
+          activeDoctors.some((doctor) => doctor.id === current)
+            ? current
+            : activeDoctors[0]?.id ?? "",
+        );
+      },
+      (error) => {
+        console.error("Failed to load available doctors:", error);
+        Alert.alert("Unable to load doctors", error.message);
+      },
+    );
+  }, [user]);
 
   useEffect(() => {
     // Auto-scroll to bottom when messages change
@@ -72,118 +108,104 @@ export default function ChatScreen() {
   }, [messages]);
 
   useEffect(() => {
-    if (!user) {
-      console.log("User not authenticated");
-      setMessages([]);
-      setLoadingMessages(false);
+    if (!user || !selectedDoctor) {
       return;
     }
 
-    console.log(" User authenticated:", user.uid);
-    const userConversationId = `${user.uid}_${doctorId}`;
-    const messagesRef = collection(db, "messages");
+    const userConversationId = `${user.uid}_${selectedDoctor.id}`;
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
 
-    // Optimized query to fetch only messages for this specific conversation.
-    // Note: You may need to create a composite index in the Firebase Console.
-    const q = query(
-      messagesRef,
-      where("conversationId", "==", userConversationId),
-      orderBy("timestamp", "asc"),
-    );
+    const connect = async () => {
+      try {
+        await setDoc(
+          doc(db, "conversations", userConversationId),
+          {
+            conversationId: userConversationId,
+            userId: user.uid,
+            doctorId: selectedDoctor.id,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true },
+        );
+        if (!active) return;
 
-    console.log(
-      " 🔍 Listening to messages for conversation:",
-      userConversationId,
-    );
+        const messagesQuery = query(
+          collection(db, "messages"),
+          where("conversationId", "==", userConversationId),
+        );
+        unsubscribe = onSnapshot(
+          messagesQuery,
+          (snapshot) => {
+            const newMessages = [...snapshot.docs]
+              .sort((a, b) => {
+                const aTime = a.data().timestamp?.toMillis?.() ?? 0;
+                const bTime = b.data().timestamp?.toMillis?.() ?? 0;
+                return aTime - bTime;
+              })
+              .map((messageDoc) => {
+                const data = messageDoc.data();
+                return {
+                  id: messageDoc.id,
+                  senderId: data.senderId || "",
+                  sender: data.sender || "",
+                  text: data.text || "",
+                  read: data.read || false,
+                  readAt: data.readAt
+                    ? data.readAt.toDate().toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })
+                    : undefined,
+                  isDelivered: !!data.timestamp,
+                  time: data.timestamp
+                    ? data.timestamp.toDate().toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })
+                    : "Sending...",
+                };
+              });
+            setMessages(newMessages);
+            setLoadingMessages(false);
 
-    const unsubscribe = onSnapshot(
-      q,
-      (snapshot) => {
-        const newMessages = snapshot.docs.map((doc) => {
-          const data = doc.data();
-          const resolvedSenderId =
-            data.senderId ||
-            (typeof data.sender === "string" &&
-            data.sender.toLowerCase().includes("doctor")
-              ? doctorId
-              : "");
-
-          console.log("Message data:", {
-            id: doc.id,
-            senderId: resolvedSenderId,
-            sender: data.sender,
-            currentUserId: user?.uid,
-            text: data.text,
-          });
-          return {
-            id: doc.id,
-            senderId: resolvedSenderId,
-            sender: data.sender || "",
-            text: data.text || "",
-            read: data.read || false,
-            readAt: data.readAt
-              ? data.readAt.toDate().toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })
-              : undefined,
-            isDelivered: data.timestamp ? true : false,
-            time: data.timestamp
-              ? data.timestamp.toDate().toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })
-              : "Sending...",
-          };
-        });
-        console.log("Final messages array:", newMessages);
-        setMessages(newMessages);
-        setLoadingMessages(false);
-
-        // Mark all doctor's messages as read by user
-        snapshot.docs.forEach((doc) => {
-          const data = doc.data();
-          const resolvedSenderId =
-            data.senderId ||
-            (typeof data.sender === "string" &&
-            data.sender.toLowerCase().includes("doctor")
-              ? doctorId
-              : "");
-
-          if (
-            resolvedSenderId === doctorId &&
-            !data.read &&
-            resolvedSenderId !== user?.uid
-          ) {
-            const messageRef = doc.ref;
-            setDoc(
-              messageRef,
-              { read: true, readAt: serverTimestamp() },
-              { merge: true },
-            ).catch((err) => {
-              console.error("Error marking message as read:", err);
+            snapshot.docs.forEach((messageDoc) => {
+              const data = messageDoc.data();
+              if (data.senderId === selectedDoctor.id && !data.read) {
+                setDoc(
+                  messageDoc.ref,
+                  { read: true, readAt: serverTimestamp() },
+                  { merge: true },
+                ).catch((error) => {
+                  console.error("Error marking message as read:", error);
+                });
+              }
             });
-          }
-        });
-      },
-      (error: any) => {
-        console.error("❌ Firestore error:", error);
-        // Kama kosa ni index, itakupa link kwenye console ya kuitengeneza
-        if (error.code === "failed-precondition") {
-          Alert.alert(
-            "Index Required",
-            "Tengeneza Composite Index kwenye Firebase Console ili chat ifanye kazi.",
-          );
-        } else {
-          Alert.alert("Chat Error", error.message);
-        }
-        setMessages([]);
+          },
+          (error: any) => {
+            console.error("Firestore chat listener failed:", error);
+            Alert.alert("Chat Error", error.message);
+            setMessages([]);
+            setLoadingMessages(false);
+          },
+        );
+      } catch (error) {
+        console.error("Could not start doctor conversation:", error);
+        Alert.alert(
+          "Unable to start chat",
+          error instanceof Error ? error.message : "Please try again later.",
+        );
         setLoadingMessages(false);
-      },
-    );
+      }
+    };
 
-    return () => unsubscribe();
-  }, [user, doctorId]);
+    void connect();
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [user, selectedDoctor]);
 
   const handleSend = async () => {
     if (!messageText.trim()) {
@@ -191,11 +213,12 @@ export default function ChatScreen() {
       return;
     }
 
-    if (!user) {
-      console.error(" Cannot send: User not authenticated");
+    if (!user || !selectedDoctor) {
+      Alert.alert("Select a doctor", "Choose a doctor before sending a message.");
       return;
     }
 
+    const doctorId = selectedDoctor.id;
     const conversationId = `${user.uid}_${doctorId}`;
     const text = messageText.trim();
 
@@ -214,7 +237,6 @@ export default function ChatScreen() {
         );
         console.log(" Message updated! Doc ID:", editingId);
         setEditingId(null);
-        setEditText("");
       } else {
         // Create temporary message for optimistic UI update
         const tempId = `temp_${Date.now()}`;
@@ -318,7 +340,6 @@ export default function ChatScreen() {
 
   const handleEditMessage = (message: Message) => {
     setEditingId(message.id);
-    setEditText(message.text);
     setMessageText(message.text);
   };
 
@@ -328,22 +349,73 @@ export default function ChatScreen() {
         style={styles.keyboardView}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
+        <View style={styles.doctorSelector}>
+          <ThemedText style={styles.doctorSelectorTitle}>
+            Choose a support doctor
+          </ThemedText>
+          {doctors.length === 0 ? (
+            <ThemedText style={styles.noDoctorsText}>
+              No doctors are available yet. Please check back soon.
+            </ThemedText>
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.doctorList}
+            >
+              {doctors.map((doctor) => {
+                const isSelected = doctor.id === selectedDoctor?.id;
+                return (
+                  <TouchableOpacity
+                    key={doctor.id}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
+                    onPress={() => {
+                      setMessages([]);
+                      setLoadingMessages(true);
+                      setSelectedDoctorId(doctor.id);
+                    }}
+                    style={[
+                      styles.doctorChip,
+                      darkMode && styles.doctorChipDark,
+                      isSelected && styles.doctorChipSelected,
+                    ]}
+                  >
+                    <ThemedText
+                      style={[
+                        styles.doctorChipText,
+                        isSelected && styles.doctorChipTextSelected,
+                      ]}
+                    >
+                      {doctor.name}
+                    </ThemedText>
+                    {!!doctor.specialty && (
+                      <ThemedText
+                        style={[
+                          styles.doctorChipSpecialty,
+                          isSelected && styles.doctorChipTextSelected,
+                        ]}
+                      >
+                        {doctor.specialty}
+                      </ThemedText>
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          )}
+        </View>
         <View style={[styles.headerCard, darkMode && styles.headerCardDark]}>
           <View style={styles.avatarCircle}>
             <ThemedText style={styles.avatarEmoji}>🩺</ThemedText>
           </View>
           <View style={styles.headerText}>
             <ThemedText type="title" style={styles.headerTitle}>
-              Professional Support
+              {selectedDoctor ? `Dr. ${selectedDoctor.name}` : "Doctor Support"}
             </ThemedText>
             <ThemedText style={styles.headerSubtitle}>
-              Online now · Chat with a wellbeing professional
-            </ThemedText>
-            <ThemedText style={styles.debugText}>
-              UID: {user?.uid ?? "not logged in"}
-            </ThemedText>
-            <ThemedText style={styles.debugText}>
-              Conversation: {conversationId || "not available"}
+              {selectedDoctor?.specialty ||
+                "Chat with a healthcare professional"}
             </ThemedText>
           </View>
         </View>
@@ -357,6 +429,10 @@ export default function ChatScreen() {
           {loadingMessages ? (
             <ThemedText style={styles.noMessagesText}>
               Loading messages...
+            </ThemedText>
+          ) : !selectedDoctor ? (
+            <ThemedText style={styles.noMessagesText}>
+              Choose an available doctor to start a conversation.
             </ThemedText>
           ) : (
             messages.map((message) => {
@@ -444,14 +520,15 @@ export default function ChatScreen() {
             placeholderTextColor="#999"
             value={messageText}
             onChangeText={setMessageText}
+            maxLength={5000}
             multiline
+            editable={!!selectedDoctor}
           />
           {editingId && (
             <TouchableOpacity
               style={[styles.sendButton, { backgroundColor: "#7A4E9F" }]}
               onPress={() => {
                 setEditingId(null);
-                setEditText("");
                 setMessageText("");
               }}
             >
@@ -461,7 +538,7 @@ export default function ChatScreen() {
           <TouchableOpacity
             style={[styles.sendButton, !messageText.trim() && { opacity: 0.6 }]}
             onPress={handleSend}
-            disabled={!messageText.trim()}
+            disabled={!messageText.trim() || !selectedDoctor}
           >
             <MaterialIcons
               name={editingId ? "check" : "send"}
@@ -485,6 +562,53 @@ const styles = StyleSheet.create({
   },
   keyboardView: {
     flex: 1,
+  },
+  doctorSelector: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+  },
+  doctorSelectorTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    marginBottom: 8,
+  },
+  doctorList: {
+    gap: 8,
+    paddingBottom: 4,
+  },
+  doctorChip: {
+    minWidth: 112,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 16,
+    backgroundColor: "#f1f5f9",
+    borderWidth: 1,
+    borderColor: "#dbe3eb",
+  },
+  doctorChipDark: {
+    backgroundColor: "#1f2937",
+    borderColor: "#374151",
+  },
+  doctorChipSelected: {
+    backgroundColor: "#ff4e8a",
+    borderColor: "#ff4e8a",
+  },
+  doctorChipText: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  doctorChipSpecialty: {
+    fontSize: 11,
+    opacity: 0.75,
+    marginTop: 2,
+  },
+  doctorChipTextSelected: {
+    color: "#fff",
+  },
+  noDoctorsText: {
+    fontSize: 13,
+    opacity: 0.75,
+    marginBottom: 4,
   },
   headerCard: {
     flexDirection: "row",

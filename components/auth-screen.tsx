@@ -116,21 +116,6 @@ export function AuthScreen({ style }: { style?: any }) {
   const strength = useMemo(() => getPasswordStrength(password), [password]);
 
   useEffect(() => {
-    const test = async () => {
-      try {
-        await setDoc(doc(db, "debug", "test"), {
-          working: true,
-          time: new Date(),
-        });
-        console.log("✅ FIRESTORE WORKING");
-      } catch (e) {
-        console.log("❌ FIRESTORE FAIL:", e);
-      }
-    };
-
-    test();
-  }, []);
-  useEffect(() => {
     if (
       !fullName ||
       !age ||

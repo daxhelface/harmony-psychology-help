@@ -41,7 +41,7 @@ export const useAuth = () => {
   return context;
 };
 
-const APP_VERSION = "1.2.1"; // Keep this aligned with the released app version
+const APP_VERSION = "1.2.2"; // Keep this aligned with the released app version
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   children,

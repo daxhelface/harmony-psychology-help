@@ -13,7 +13,6 @@ import {
 
 import { HapticTab } from "@/components/haptic-tab";
 import { Colors } from "@/constants/theme";
-import { useAuth } from "@/contexts/AuthContext";
 import { useAppTheme } from "@/contexts/ThemeContext";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { signOut } from "firebase/auth";
@@ -23,7 +22,6 @@ export default function TabLayout() {
   const systemTheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const { darkMode, setDarkMode } = useAppTheme();
   const theme = darkMode ? 'dark' : systemTheme;
-  const { user } = useAuth();
   const [menuVisible, setMenuVisible] = useState(false);
 
   const openExternalLink = useCallback(async (url: string) => {
@@ -43,7 +41,7 @@ export default function TabLayout() {
   const handleLogout = useCallback(async () => {
     try {
       await signOut(auth);
-    } catch (error) {
+    } catch {
       Alert.alert("Error", "Failed to logout");
     }
   }, []);
@@ -163,13 +161,14 @@ export default function TabLayout() {
         )}
       </View>
     ),
-    [darkMode, handleLogout, menuVisible, openExternalLink, setDarkMode, theme],
+    [darkMode, handleAboutUs, handleLogout, menuVisible, openExternalLink, setDarkMode, theme],
   );
 
   return (
     <Tabs
       screenOptions={{
         tabBarActiveTintColor: Colors[theme].tint,
+        tabBarInactiveTintColor: Colors[theme].tabIconDefault,
         headerShown: true,
         headerStyle: {
           backgroundColor: Colors[theme].background,
@@ -178,6 +177,14 @@ export default function TabLayout() {
         tabBarButton: HapticTab,
         tabBarStyle: {
           backgroundColor: Colors[theme].background,
+        },
+        tabBarShowLabel: true,
+        tabBarItemStyle: {
+          flex: 1,
+          minWidth: 0,
+        },
+        tabBarLabelStyle: {
+          fontSize: 11,
         },
         headerRight,
       }}
