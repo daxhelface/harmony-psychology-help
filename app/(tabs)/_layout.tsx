@@ -15,8 +15,7 @@ import { HapticTab } from "@/components/haptic-tab";
 import { Colors } from "@/constants/theme";
 import { useAppTheme } from "@/contexts/ThemeContext";
 import { useColorScheme } from "@/hooks/use-color-scheme";
-import { signOut } from "firebase/auth";
-import { auth } from "../../firebaseConfig";
+import { getSupabaseClient } from "../../supabaseClient";
 
 export default function TabLayout() {
   const systemTheme = useColorScheme() === 'dark' ? 'dark' : 'light';
@@ -40,7 +39,8 @@ export default function TabLayout() {
 
   const handleLogout = useCallback(async () => {
     try {
-      await signOut(auth);
+      const { error } = await getSupabaseClient().auth.signOut();
+      if (error) throw error;
     } catch {
       Alert.alert("Error", "Failed to logout");
     }

@@ -2,6 +2,37 @@
 
 This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
 
+## Supabase setup
+
+The app and doctor portal use Supabase for authentication, Postgres data, and
+realtime chat. The SQL migration also creates country-based doctor matching,
+private cloud journal entries, and a private profile-photo bucket. Before
+running the app:
+
+1. Copy `.env.example` to `.env` and set `EXPO_PUBLIC_SUPABASE_URL` and
+   `EXPO_PUBLIC_SUPABASE_ANON_KEY` from your Supabase project's API settings.
+2. Run the SQL migration at
+   [`supabase/migrations/20261207000000_initial_schema.sql`](./supabase/migrations/20261207000000_initial_schema.sql)
+   in the Supabase SQL Editor. This creates `public.profiles` and the other
+   required tables, policies, and Storage settings. Re-run it after schema
+   updates; it is written to be safe to apply more than once.
+3. Install dependencies and start Expo:
+
+   ```bash
+   npm install
+   npm run web
+   ```
+
+Never use a Supabase `service_role` key in the app. Existing Firebase records
+and accounts are not automatically copied; see
+[`docs/doctor-support-setup.md`](./docs/doctor-support-setup.md) for doctor
+portal setup and migration notes.
+
+Patients and doctors select a country using its ISO country code; patients are
+shown doctors registered for the same country. Journal entries are private to
+their owner. Profile photos are stored in the private `profile-photos` bucket
+and displayed using temporary signed URLs.
+
 ## Get started
 
 1. Install dependencies

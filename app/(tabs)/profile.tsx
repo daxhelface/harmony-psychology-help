@@ -1,5 +1,6 @@
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { Asset } from "expo-asset";
+import { Picker } from "@react-native-picker/picker";
 import * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
 import {
@@ -18,9 +19,9 @@ import {
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { useAuth } from "@/contexts/AuthContext";
-import { auth, db } from "@/firebaseConfig";
-import { updateProfile } from "firebase/auth";
-import { doc, setDoc } from "firebase/firestore";
+import { getSupabaseClient } from "@/supabaseClient";
+import { COUNTRY_OPTIONS, getCountryName } from "@/constants/countries";
+import { uploadProfilePhoto } from "@/utils/profile-photo";
 
 export default function ProfileScreen() {
   const { user, profile } = useAuth();
@@ -28,16 +29,14 @@ export default function ProfileScreen() {
   const [editName, setEditName] = useState("");
   const [editInterest, setEditInterest] = useState("");
   const [editPhoto, setEditPhoto] = useState("");
+  const [editCountryCode, setEditCountryCode] = useState("");
   const [loading, setLoading] = useState(false);
 
   const rootContainerStyle = styles.container;
 
-  const displayName = user?.displayName || profile?.name || "Your Name";
-  const photo =
-    user?.photoURL ||
-    profile?.photoUrl ||
-    profile?.image ||
-    "https://i.ibb.co/8mM61s8/default-avatar.png";
+  const displayName = user?.user_metadata?.name || profile?.name || "Your Name";
+  const photo = profile?.photoUrl || "https://i.ibb.co/8mM61s8/default-avatar.png";
+  const countryName = getCountryName(profile?.countryCode) || "Not set yet";
   const interest = Array.isArray(profile?.favourite)
     ? profile.favourite.join(", ")
     : profile?.favourite || profile?.interest || "Not set yet";
@@ -47,7 +46,8 @@ export default function ProfileScreen() {
   const initializeEdit = () => {
     setEditName(displayName);
     setEditInterest(interest);
-    setEditPhoto(photo);
+    setEditPhoto(profile?.photoUrl || "");
+    setEditCountryCode(profile?.countryCode || "");
     setIsEditing(true);
   };
 
@@ -174,28 +174,40 @@ export default function ProfileScreen() {
 
     setLoading(true);
     try {
-      if (auth.currentUser) {
-        await updateProfile(auth.currentUser, {
-          displayName: editName.trim(),
-          photoURL: editPhoto || undefined,
-        });
+      if (!user) throw new Error("You must be signed in to update your profile.");
+      const supabase = getSupabaseClient();
+      if (!editCountryCode) throw new Error("Please choose your country.");
+      const photoPath =
+        editPhoto && editPhoto !== profile?.photoUrl
+          ? await uploadProfilePhoto(user.id, editPhoto)
+          : profile?.photoPath || null;
 
-        await setDoc(
-          doc(db, "users", auth.currentUser.uid),
-          {
-            name: editName.trim(),
-            photoUrl: editPhoto || null,
-            image: editPhoto || null,
-            favourite: editInterest,
-            interest: editInterest,
-            updatedAt: new Date(),
-          },
-          { merge: true },
-        );
-
-        Alert.alert("Success", "Profile updated successfully!");
-        setIsEditing(false);
-      }
+      const { error: profileError } = await supabase.from("profiles").upsert(
+        {
+          id: user.id,
+          email: user.email,
+          name: editName.trim(),
+          photo_url: photoPath,
+          country_code: editCountryCode,
+          favourite: editInterest
+            .split(",")
+            .map((item) => item.trim())
+            .filter(Boolean),
+          interest: editInterest,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "id" },
+      );
+      if (profileError) throw profileError;
+      const { error: authError } = await supabase.auth.updateUser({
+        data: {
+          name: editName.trim(),
+          avatar_path: photoPath,
+        },
+      });
+      if (authError) throw authError;
+      Alert.alert("Success", "Profile updated successfully!");
+      setIsEditing(false);
     } catch (error) {
       Alert.alert(
         "Error",
@@ -237,6 +249,24 @@ export default function ProfileScreen() {
               placeholder="Enter your name"
               placeholderTextColor="#999"
             />
+
+            <ThemedText style={styles.editLabel}>Country</ThemedText>
+            <View style={styles.editCountryPicker}>
+              <Picker
+                selectedValue={editCountryCode}
+                onValueChange={(value) => setEditCountryCode(String(value))}
+                accessibilityLabel="Select your country"
+              >
+                <Picker.Item label="Select your country" value="" />
+                {COUNTRY_OPTIONS.map((country) => (
+                  <Picker.Item
+                    key={country.code}
+                    label={country.name}
+                    value={country.code}
+                  />
+                ))}
+              </Picker>
+            </View>
 
             <ThemedText style={styles.editLabel}>Favorite Interest</ThemedText>
             <TextInput
@@ -333,6 +363,10 @@ export default function ProfileScreen() {
                   <ThemedText style={styles.detailLabel}>Interest</ThemedText>
                   <ThemedText style={styles.detailValue}>{interest}</ThemedText>
                 </View>
+              </View>
+              <View style={styles.detailItem}>
+                <ThemedText style={styles.detailLabel}>Country</ThemedText>
+                <ThemedText style={styles.detailValue}>{countryName}</ThemedText>
               </View>
             </View>
 
@@ -693,6 +727,14 @@ const styles = StyleSheet.create({
     color: "#111827",
     backgroundColor: "#fff",
     marginBottom: 12,
+  },
+  editCountryPicker: {
+    borderWidth: 1,
+    borderColor: "#ff8fbd",
+    borderRadius: 12,
+    backgroundColor: "#fff",
+    marginBottom: 12,
+    overflow: "hidden",
   },
   editButtonRow: {
     flexDirection: "row",

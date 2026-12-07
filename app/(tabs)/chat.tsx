@@ -15,17 +15,8 @@ import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAppTheme } from "@/contexts/ThemeContext";
-import { db } from "@/firebaseConfig";
-import {
-    addDoc,
-    collection,
-    doc,
-    onSnapshot,
-    query,
-    serverTimestamp,
-    setDoc,
-    where,
-} from "firebase/firestore";
+import { getSupabaseClient } from "@/supabaseClient";
+import { getCountryName } from "@/constants/countries";
 
 type Message = {
   id: string;
@@ -43,17 +34,17 @@ type Doctor = {
   name: string;
   email: string;
   specialty?: string;
+  countryCode: string;
 };
 
 export default function ChatScreen() {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const { darkMode } = useAppTheme();
   const [messages, setMessages] = useState<Message[]>([]);
   const [messageText, setMessageText] = useState("");
   const [loadingMessages, setLoadingMessages] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
   const scrollViewRef = useRef<ScrollView>(null);
-  const [tempMessageId, setTempMessageId] = useState<string | null>(null);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [selectedDoctorId, setSelectedDoctorId] = useState("");
   const selectedDoctor =
@@ -64,22 +55,30 @@ export default function ChatScreen() {
       return;
     }
 
-    const doctorsQuery = query(
-      collection(db, "doctors"),
-      where("active", "==", true),
-    );
-    return onSnapshot(
-      doctorsQuery,
-      (snapshot) => {
-        const activeDoctors = snapshot.docs.map((doctorDoc) => {
-          const data = doctorDoc.data();
-          return {
-            id: doctorDoc.id,
-            name: data.displayName || data.name || "Doctor",
-            email: data.email || "",
-            specialty: data.specialty || "",
-          };
-        });
+    const supabase = getSupabaseClient();
+    const countryCode = profile?.countryCode;
+    let active = true;
+    const loadDoctors = async () => {
+      if (!countryCode) {
+        setDoctors([]);
+        setSelectedDoctorId("");
+        return;
+      }
+      const { data, error } = await supabase
+        .from("doctors")
+        .select("id, email, display_name, specialty, country_code")
+        .eq("active", true)
+        .eq("country_code", countryCode)
+        .order("display_name", { ascending: true });
+      if (error) throw error;
+      if (!active) return;
+      const activeDoctors: Doctor[] = (data ?? []).map((doctor) => ({
+        id: doctor.id,
+        name: doctor.display_name || "Doctor",
+        email: doctor.email || "",
+        specialty: doctor.specialty || "",
+        countryCode: doctor.country_code,
+      }));
         setDoctors(activeDoctors);
         if (activeDoctors.length === 0) {
           setMessages([]);
@@ -90,13 +89,31 @@ export default function ChatScreen() {
             ? current
             : activeDoctors[0]?.id ?? "",
         );
-      },
-      (error) => {
-        console.error("Failed to load available doctors:", error);
-        Alert.alert("Unable to load doctors", error.message);
-      },
-    );
-  }, [user]);
+    };
+    void loadDoctors().catch((error: unknown) => {
+      console.error("Failed to load available doctors:", error);
+      Alert.alert(
+        "Unable to load doctors",
+        error instanceof Error ? error.message : "Please try again later.",
+      );
+    });
+    const channel = supabase
+      .channel(`active-doctors-${user.id}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "doctors" },
+        () => {
+          void loadDoctors().catch((error: unknown) =>
+            console.error("Failed to refresh available doctors:", error),
+          );
+        },
+      )
+      .subscribe();
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
+  }, [user, profile?.countryCode]);
 
   useEffect(() => {
     // Auto-scroll to bottom when messages change
@@ -112,205 +129,178 @@ export default function ChatScreen() {
       return;
     }
 
-    const userConversationId = `${user.uid}_${selectedDoctor.id}`;
+    const supabase = getSupabaseClient();
+    const userConversationId = `${user.id}_${selectedDoctor.id}`;
     let active = true;
-    let unsubscribe: (() => void) | undefined;
-
-    const connect = async () => {
+    const loadMessages = async (showLoading = false) => {
       try {
-        await setDoc(
-          doc(db, "conversations", userConversationId),
-          {
-            conversationId: userConversationId,
-            userId: user.uid,
-            doctorId: selectedDoctor.id,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          },
-          { merge: true },
-        );
+        const { error: conversationError } = await supabase
+          .from("conversations")
+          .upsert(
+            {
+              id: userConversationId,
+              user_id: user.id,
+              doctor_id: selectedDoctor.id,
+            },
+            { onConflict: "id", ignoreDuplicates: true },
+          );
+        if (conversationError) throw conversationError;
+        if (!active) return;
+        if (showLoading) setLoadingMessages(true);
+
+        const { data, error } = await supabase
+          .from("messages")
+          .select("id, sender_id, sender, text, read, read_at, created_at")
+          .eq("conversation_id", userConversationId)
+          .order("created_at", { ascending: true });
+        if (error) throw error;
         if (!active) return;
 
-        const messagesQuery = query(
-          collection(db, "messages"),
-          where("conversationId", "==", userConversationId),
-        );
-        unsubscribe = onSnapshot(
-          messagesQuery,
-          (snapshot) => {
-            const newMessages = [...snapshot.docs]
-              .sort((a, b) => {
-                const aTime = a.data().timestamp?.toMillis?.() ?? 0;
-                const bTime = b.data().timestamp?.toMillis?.() ?? 0;
-                return aTime - bTime;
+        const newMessages: Message[] = (data ?? []).map((message) => ({
+          id: message.id,
+          senderId: message.sender_id,
+          sender: message.sender,
+          text: message.text || "",
+          read: message.read,
+          readAt: message.read_at
+            ? new Date(message.read_at).toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
               })
-              .map((messageDoc) => {
-                const data = messageDoc.data();
-                return {
-                  id: messageDoc.id,
-                  senderId: data.senderId || "",
-                  sender: data.sender || "",
-                  text: data.text || "",
-                  read: data.read || false,
-                  readAt: data.readAt
-                    ? data.readAt.toDate().toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })
-                    : undefined,
-                  isDelivered: !!data.timestamp,
-                  time: data.timestamp
-                    ? data.timestamp.toDate().toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })
-                    : "Sending...",
-                };
-              });
-            setMessages(newMessages);
-            setLoadingMessages(false);
+            : undefined,
+          isDelivered: true,
+          time: new Date(message.created_at).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+        }));
+        setMessages(newMessages);
+        setLoadingMessages(false);
 
-            snapshot.docs.forEach((messageDoc) => {
-              const data = messageDoc.data();
-              if (data.senderId === selectedDoctor.id && !data.read) {
-                setDoc(
-                  messageDoc.ref,
-                  { read: true, readAt: serverTimestamp() },
-                  { merge: true },
-                ).catch((error) => {
-                  console.error("Error marking message as read:", error);
-                });
-              }
-            });
-          },
-          (error: any) => {
-            console.error("Firestore chat listener failed:", error);
-            Alert.alert("Chat Error", error.message);
-            setMessages([]);
-            setLoadingMessages(false);
-          },
-        );
+        const unreadIds = (data ?? [])
+          .filter((message) => message.sender_id === selectedDoctor.id && !message.read)
+          .map((message) => message.id);
+        if (unreadIds.length) {
+          const { error: readError } = await supabase
+            .from("messages")
+            .update({ read: true, read_at: new Date().toISOString() })
+            .in("id", unreadIds);
+          if (readError) throw readError;
+        }
       } catch (error) {
-        console.error("Could not start doctor conversation:", error);
+        console.error("Could not load doctor conversation:", error);
         Alert.alert(
-          "Unable to start chat",
+          "Unable to load chat",
           error instanceof Error ? error.message : "Please try again later.",
         );
-        setLoadingMessages(false);
+        if (active) {
+          setMessages([]);
+          setLoadingMessages(false);
+        }
       }
     };
 
-    void connect();
+    void loadMessages(true);
+    const channel = supabase
+      .channel(`messages-${userConversationId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "messages",
+          filter: `conversation_id=eq.${userConversationId}`,
+        },
+        () => void loadMessages(),
+      )
+      .subscribe();
     return () => {
       active = false;
-      unsubscribe?.();
+      void supabase.removeChannel(channel);
     };
   }, [user, selectedDoctor]);
 
   const handleSend = async () => {
-    if (!messageText.trim()) {
-      console.warn(" Message is empty");
-      return;
-    }
-
+    if (!messageText.trim()) return;
     if (!user || !selectedDoctor) {
       Alert.alert("Select a doctor", "Choose a doctor before sending a message.");
       return;
     }
 
     const doctorId = selectedDoctor.id;
-    const conversationId = `${user.uid}_${doctorId}`;
+    const conversationId = `${user.id}_${doctorId}`;
     const text = messageText.trim();
+    let optimisticId: string | null = null;
 
     try {
+      const supabase = getSupabaseClient();
       if (editingId) {
-        // Update existing message
-        const messageRef = doc(db, "messages", editingId);
-        await setDoc(
-          messageRef,
-          {
-            text: text,
+        const { error } = await supabase
+          .from("messages")
+          .update({
+            text,
             edited: true,
-            editedAt: serverTimestamp(),
-          },
-          { merge: true },
-        );
-        console.log(" Message updated! Doc ID:", editingId);
+            edited_at: new Date().toISOString(),
+          })
+          .eq("id", editingId)
+          .eq("sender_id", user.id);
+        if (error) throw error;
         setEditingId(null);
       } else {
-        // Create temporary message for optimistic UI update
-        const tempId = `temp_${Date.now()}`;
         const now = new Date();
-        const tempMessage: Message = {
-          id: tempId,
-          senderId: user.uid,
-          text: text,
-          time: now.toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit",
-          }),
-          read: false,
-          isDelivered: false,
-        };
-
-        // Show message immediately in UI (WhatsApp style)
-        setMessages((prev) => [...prev, tempMessage]);
-        setTempMessageId(tempId);
-        console.log("📱 Optimistic message added:", tempId);
-
-        // Send to Firebase
-        console.log(" Sending message...");
-        const conversationRef = doc(db, "conversations", conversationId);
-        await setDoc(
-          conversationRef,
+        optimisticId = `temp_${now.getTime()}`;
+        setMessages((prev) => [
+          ...prev,
           {
-            conversationId,
-            userId: user.uid,
-            doctorId,
-            lastMessage: text,
-            updatedAt: serverTimestamp(),
-            createdAt: serverTimestamp(),
+            id: optimisticId!,
+            senderId: user.id,
+            text,
+            time: now.toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            }),
+            read: false,
+            isDelivered: false,
           },
-          { merge: true },
-        );
+        ]);
 
-        const docRef = await addDoc(collection(db, "messages"), {
-          conversationId,
-          sender: "user",
-          senderId: user.uid,
-          receiverId: doctorId,
-          text: text,
-          timestamp: serverTimestamp(),
-          read: false,
-          readAt: null,
-        });
+        const nowIso = now.toISOString();
+        const { error: conversationError } = await supabase
+          .from("conversations")
+          .update({ last_message: text, updated_at: nowIso })
+          .eq("id", conversationId);
+        if (conversationError) throw conversationError;
 
-        console.log(
-          " Message sent with senderId:",
-          user.uid,
-          "Doc ID:",
-          docRef.id,
-        );
+        const { data: sentMessage, error } = await supabase
+          .from("messages")
+          .insert({
+            conversation_id: conversationId,
+            sender: "user",
+            sender_id: user.id,
+            receiver_id: doctorId,
+            text,
+          })
+          .select("id")
+          .single();
+        if (error) throw error;
 
-        // Replace temporary message with real one from Firebase
         setMessages((prev) =>
-          prev.map((msg) =>
-            msg.id === tempId ? { ...msg, id: docRef.id } : msg,
+          prev.map((message) =>
+            message.id === optimisticId
+              ? { ...message, id: sentMessage.id }
+              : message,
           ),
         );
-        setTempMessageId(null);
       }
       setMessageText("");
-    } catch (error: any) {
-      console.error(" Error sending message:", error);
-      console.error("Error code:", error.code);
-      console.error("Error message:", error.message);
-      alert(`Failed to send message: ${error.message}`);
-
-      // Remove temporary message on error
-      if (tempMessageId) {
-        setMessages((prev) => prev.filter((msg) => msg.id !== tempMessageId));
-        setTempMessageId(null);
+    } catch (error) {
+      console.error("Error sending message:", error);
+      Alert.alert(
+        "Message failed",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+      if (optimisticId) {
+        setMessages((prev) => prev.filter((message) => message.id !== optimisticId));
       }
     }
   };
@@ -322,15 +312,19 @@ export default function ChatScreen() {
         text: "Delete",
         onPress: async () => {
           try {
-            const messageRef = doc(db, "messages", messageId);
-            await setDoc(
-              messageRef,
-              { text: "[Message deleted]", deleted: true },
-              { merge: true },
+            if (!user) throw new Error("You must be signed in to delete messages.");
+            const { error } = await getSupabaseClient()
+              .from("messages")
+              .update({ text: "[Message deleted]", deleted: true })
+              .eq("id", messageId)
+              .eq("sender_id", user.id);
+            if (error) throw error;
+          } catch (error) {
+            Alert.alert(
+              "Error",
+              "Sikuweza kuondoa ujumbe: " +
+                (error instanceof Error ? error.message : "Please try again."),
             );
-            console.log(" Message deleted! Doc ID:", messageId);
-          } catch (error: any) {
-            Alert.alert("Error", "Sikuweza kuondoa ujumbe: " + error.message);
           }
         },
         style: "destructive",
@@ -355,7 +349,9 @@ export default function ChatScreen() {
           </ThemedText>
           {doctors.length === 0 ? (
             <ThemedText style={styles.noDoctorsText}>
-              No doctors are available yet. Please check back soon.
+              {!profile?.countryCode
+                ? "Choose your country in Profile to find a support doctor."
+                : `No doctors are available in ${getCountryName(profile.countryCode)} yet. Please check back soon.`}
             </ThemedText>
           ) : (
             <ScrollView
@@ -436,7 +432,7 @@ export default function ChatScreen() {
             </ThemedText>
           ) : (
             messages.map((message) => {
-              const isUserMessage = message.senderId === user?.uid;
+              const isUserMessage = message.senderId === user?.id;
               const isDoctorMessage = !isUserMessage;
 
               return (

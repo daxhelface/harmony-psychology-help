@@ -1,13 +1,6 @@
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { Picker } from "@react-native-picker/picker";
 import * as ImagePicker from "expo-image-picker";
-import {
-    createUserWithEmailAndPassword,
-    sendEmailVerification,
-    sendPasswordResetEmail,
-    signInWithEmailAndPassword,
-    updateProfile,
-} from "firebase/auth";
-import { doc, setDoc } from "firebase/firestore";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
@@ -23,7 +16,9 @@ import {
     View,
 } from "react-native";
 
-import { auth, db } from "../firebaseConfig";
+import { getSupabaseClient, isSupabaseConfigured } from "../supabaseClient";
+import { COUNTRY_OPTIONS } from "../constants/countries";
+import { uploadProfilePhoto } from "../utils/profile-photo";
 import { ThemedText } from "./themed-text";
 
 type AuthMode =
@@ -98,6 +93,7 @@ export function AuthScreen({ style }: { style?: any }) {
   const [userId, setUserId] = useState("");
   const [identity, setIdentity] = useState<IdentityOption>("sporty");
   const [age, setAge] = useState("");
+  const [countryCode, setCountryCode] = useState("");
   const [interest, setInterest] = useState(interestOptions[0]);
   const [interests, setInterests] = useState<string[]>([]);
   const [progress, setProgress] = useState(0);
@@ -119,6 +115,7 @@ export function AuthScreen({ style }: { style?: any }) {
     if (
       !fullName ||
       !age ||
+      !countryCode ||
       interests.length === 0 ||
       !photoUrl ||
       mode !== "profile" ||
@@ -132,7 +129,7 @@ export function AuthScreen({ style }: { style?: any }) {
     autoSaveAttemptedRef.current = true;
     setAutoSaveTriggered(true);
     void handleSaveProfile();
-  }, [fullName, age, interests, photoUrl, mode, autoSaveTriggered, loading]);
+  }, [fullName, age, countryCode, interests, photoUrl, mode, autoSaveTriggered, loading]);
 
   useEffect(() => {
     if (!progressActive) {
@@ -174,27 +171,38 @@ export function AuthScreen({ style }: { style?: any }) {
     return () => clearInterval(pulseInterval);
   }, [mode]);
   const showError = (title: string, error: unknown) => {
-    let text = "An error occurred";
+    let text = "An error occurred. Please try again.";
 
     if (error instanceof Error) {
-      const msg = error.message;
-      // Map Firebase errors to user-friendly messages
-      if (msg.includes("user-not-found") || msg.includes("wrong-password")) {
+      const msg = error.message.toLowerCase();
+      if (msg.includes("invalid login credentials")) {
         text = "Invalid email or password. Please try again.";
-      } else if (msg.includes("too-many-requests")) {
+      } else if (msg.includes("rate limit") || msg.includes("too many")) {
         text = "Too many login attempts. Please try again later.";
-      } else if (msg.includes("invalid-email")) {
+      } else if (msg.includes("invalid email")) {
         text = "Invalid email address.";
-      } else if (msg.includes("weak-password")) {
+      } else if (msg.includes("password should be at least")) {
         text = "Password is too weak. Use at least 6 characters.";
-      } else if (msg.includes("email-already-in-use")) {
+      } else if (msg.includes("already registered") || msg.includes("already been registered")) {
         text = "This email is already registered.";
+      } else if (msg.includes("email not confirmed")) {
+        text = "Please verify your email address before signing in.";
       } else {
-        // Show custom message instead of Firebase error
-        text = "Login failed. Please check your credentials and try again.";
+        text = error.message;
       }
     }
     Alert.alert(title, text);
+  };
+
+  const requireSupabase = () => {
+    if (!isSupabaseConfigured) {
+      Alert.alert(
+        "Supabase not configured",
+        "Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY, then restart the app.",
+      );
+      return null;
+    }
+    return getSupabaseClient();
   };
 
   const pickImage = async () => {
@@ -229,23 +237,17 @@ export function AuthScreen({ style }: { style?: any }) {
     setLoading(true);
     setMessage("");
     try {
-      const userCredential = await signInWithEmailAndPassword(
-        auth,
-        email.trim(),
+      const supabase = requireSupabase();
+      if (!supabase) return;
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
         password,
-      );
-      const user = userCredential.user;
-      setUserId(user.uid);
-      setVerifiedEmail(user.email ?? "");
-
-      if (!user.emailVerified) {
-        await sendEmailVerification(user);
-        setMessage(
-          "Your email is not verified yet. We sent a verification link. Please check your inbox.",
-        );
-        setMode("verifyEmail");
-        return;
-      }
+      });
+      if (error) throw error;
+      if (!data.user) throw new Error("Supabase did not return a signed-in user.");
+      const user = data.user;
+      setUserId(user.id);
+      setVerifiedEmail(data.user.email ?? "");
 
       setMessage("Welcome back to Sikio Chart. Login successful.");
       setMode("loginSuccess");
@@ -286,42 +288,25 @@ export function AuthScreen({ style }: { style?: any }) {
     setLoading(true);
     setMessage("");
     try {
-      const userCredential = await createUserWithEmailAndPassword(
-        auth,
-        email.trim(),
+      const supabase = requireSupabase();
+      if (!supabase) return;
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
         password,
-      );
-      const user = userCredential.user;
-      setUserId(user.uid);
-
-      if (photoUrl) {
-        await updateProfile(user, {
-          displayName: fullName,
-          photoURL: photoUrl,
-        });
-      } else {
-        await updateProfile(user, { displayName: fullName });
-      }
-
-      await setDoc(
-        doc(db, "users", user.uid),
-        {
-          uid: user.uid,
-          email: email.trim(),
-          name: fullName,
-          photoUrl: photoUrl || null,
-          favourite: interests.length > 0 ? interests : [],
-          image: photoUrl || null,
-          identity,
-          interest: interests.length > 0 ? interests.join(", ") : "",
-          createdAt: new Date(),
-          accountStage: "pendingVerification",
+        options: {
+          data: {
+            name: fullName.trim(),
+            favourite: interests,
+            identity,
+            interest: interests.join(", "),
+            account_stage: "pending_verification",
+          },
         },
-        { merge: true },
-      );
-
-      await sendEmailVerification(user);
-      setVerifiedEmail(user.email ?? "");
+      });
+      if (error) throw error;
+      if (!data.user) throw new Error("Supabase did not return the new user.");
+      setUserId(data.user.id);
+      setVerifiedEmail(data.user.email ?? "");
       setMode("verifyEmail");
       setMessage(
         "Verification email sent. Please check your email and click the verification link, then tap the button below.",
@@ -345,7 +330,10 @@ export function AuthScreen({ style }: { style?: any }) {
     setLoading(true);
     setMessage("");
     try {
-      await sendPasswordResetEmail(auth, email.trim());
+      const supabase = requireSupabase();
+      if (!supabase) return;
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
+      if (error) throw error;
       setMessage("A password reset link has been sent to your email.");
     } catch (error) {
       showError("Reset failed", error);
@@ -366,18 +354,14 @@ export function AuthScreen({ style }: { style?: any }) {
     setLoading(true);
     setMessage("");
     try {
-      const userCredential = await signInWithEmailAndPassword(
-        auth,
-        email.trim(),
-        password,
-      );
-      const user = userCredential.user;
-      if (user.emailVerified) {
-        setMessage("Your email is already verified. Please login again.");
-      } else {
-        await sendEmailVerification(user);
-        setMessage("Verification email resent. Check your inbox.");
-      }
+      const supabase = requireSupabase();
+      if (!supabase) return;
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: email.trim(),
+      });
+      if (error) throw error;
+      setMessage("Verification email sent. Check your inbox.");
     } catch (error) {
       showError("Resend failed", error);
     } finally {
@@ -388,15 +372,19 @@ export function AuthScreen({ style }: { style?: any }) {
   const handleCheckVerification = async () => {
     setLoading(true);
     try {
-      let currentUser = auth.currentUser;
-      if (!currentUser && email && password) {
-        const credential = await signInWithEmailAndPassword(
-          auth,
-          email.trim(),
+      const supabase = requireSupabase();
+      if (!supabase) return;
+      let { data, error } = await supabase.auth.getUser();
+      if (error && email && password) {
+        const signedIn = await supabase.auth.signInWithPassword({
+          email: email.trim(),
           password,
-        );
-        currentUser = credential.user;
+        });
+        error = signedIn.error;
+        data = { user: signedIn.data.user };
       }
+      if (error && !data.user) throw error;
+      const currentUser = data.user;
       if (!currentUser) {
         Alert.alert(
           "Verification check failed",
@@ -406,9 +394,8 @@ export function AuthScreen({ style }: { style?: any }) {
         return;
       }
 
-      await currentUser.reload();
-      if (currentUser.emailVerified) {
-        setUserId(currentUser.uid);
+      if (currentUser.email_confirmed_at) {
+        setUserId(currentUser.id);
         setMode("profile");
         setMessage("Email verified! Please complete your profile.");
       } else {
@@ -424,15 +411,25 @@ export function AuthScreen({ style }: { style?: any }) {
   };
 
   const handleSaveProfile = async () => {
-    if (!fullName || !age || !interests.length) {
+    if (!fullName || !age || !countryCode || !interests.length) {
       Alert.alert(
         "Missing information",
-        "Please enter your name, age, and select at least one area of interest.",
+        "Please enter your name and age, choose your country, and select at least one area of interest.",
       );
       return;
     }
 
-    const activeUserId = userId || auth.currentUser?.uid;
+    const supabase = requireSupabase();
+    if (!supabase) return;
+    const {
+      data: { user: currentUser },
+      error: userError,
+    } = await supabase.auth.getUser();
+    if (userError) {
+      showError("Save failed", userError);
+      return;
+    }
+    const activeUserId = userId || currentUser?.id;
     if (!activeUserId) {
       Alert.alert(
         "Not signed in",
@@ -443,29 +440,34 @@ export function AuthScreen({ style }: { style?: any }) {
 
     setLoading(true);
     try {
-      if (auth.currentUser) {
-        await updateProfile(auth.currentUser, {
-          displayName: fullName,
-          photoURL: photoUrl || undefined,
-        });
-      }
-      await setDoc(
-        doc(db, "users", activeUserId),
+      const photoPath = photoUrl
+        ? await uploadProfilePhoto(activeUserId, photoUrl)
+        : null;
+      const { error: profileError } = await supabase.from("profiles").upsert(
         {
-          uid: activeUserId,
+          id: activeUserId,
           email: email.trim(),
           name: fullName,
-          photoUrl: photoUrl || null,
+          photo_url: photoPath,
+          country_code: countryCode,
           favourite: interests,
-          image: photoUrl || null,
           identity,
           age: Number(age),
           interest: interests.join(", "),
-          profileComplete: true,
-          updatedAt: new Date(),
+          profile_complete: true,
+          account_stage: "complete",
+          updated_at: new Date().toISOString(),
         },
-        { merge: true },
+        { onConflict: "id" },
       );
+      if (profileError) throw profileError;
+      const { error: authError } = await supabase.auth.updateUser({
+        data: {
+          name: fullName,
+          avatar_path: photoPath,
+        },
+      });
+      if (authError) throw authError;
       setUserId(activeUserId);
       setMode("complete");
       setMessage("Your profile is saved for Sikio Chart support.");
@@ -605,6 +607,24 @@ export function AuthScreen({ style }: { style?: any }) {
               </ThemedText>
             </TouchableOpacity>
           ))}
+        </View>
+
+        <ThemedText type="subtitle">Which country are you in?</ThemedText>
+        <View style={styles.input}>
+          <Picker
+            selectedValue={countryCode}
+            onValueChange={(value) => setCountryCode(String(value))}
+            accessibilityLabel="Select your country"
+          >
+            <Picker.Item label="Select your country" value="" />
+            {COUNTRY_OPTIONS.map((country) => (
+              <Picker.Item
+                key={country.code}
+                label={country.name}
+                value={country.code}
+              />
+            ))}
+          </Picker>
         </View>
 
         <ThemedText type="subtitle">How old are you?</ThemedText>
@@ -1057,6 +1077,12 @@ export function AuthScreen({ style }: { style?: any }) {
             resizeMode="cover"
           />
         </View>
+        {!isSupabaseConfigured && (
+          <ThemedText>
+            Supabase setup is required. Add EXPO_PUBLIC_SUPABASE_URL and
+            EXPO_PUBLIC_SUPABASE_ANON_KEY to your .env file, then restart Expo.
+          </ThemedText>
+        )}
         {renderForm()}
       </ScrollView>
     </KeyboardAvoidingView>

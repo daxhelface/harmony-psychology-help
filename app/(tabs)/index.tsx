@@ -5,7 +5,6 @@ import { MaterialIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import { signOut } from "firebase/auth";
 import { useEffect, useRef, useState } from "react";
 import {
     Alert,
@@ -18,7 +17,7 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
-import { auth } from "../../firebaseConfig";
+import { getSupabaseClient } from "../../supabaseClient";
 
 const inspirationImages = [
   {
@@ -664,7 +663,8 @@ export default function HomeScreen() {
 
   const handleLogout = async () => {
     try {
-      await signOut(auth);
+      const { error } = await getSupabaseClient().auth.signOut();
+      if (error) throw error;
     } catch (error) {
       Alert.alert("Error", "Sikuweza kuondoka (logout)");
     }

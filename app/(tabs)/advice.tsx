@@ -19,15 +19,7 @@ import { ThemedView } from "@/components/themed-view";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { Fonts } from "@/constants/theme";
 import { useAuth } from "@/contexts/AuthContext";
-import { db } from "@/firebaseConfig";
-import {
-  addDoc,
-  collection,
-  getDocs,
-  orderBy,
-  query,
-  serverTimestamp,
-} from "firebase/firestore";
+import { getSupabaseClient } from "@/supabaseClient";
 
 interface SavedAdvice {
   id: string;
@@ -61,31 +53,24 @@ export default function TabTwoScreen() {
 
       try {
         setLoading(true);
-        console.log("Loading advice notes for user:", user.uid);
+        console.log("Loading advice notes for user:", user.id);
+        const { data, error } = await getSupabaseClient()
+          .from("advice_notes")
+          .select("id, title, body, image, created_at, updated_at")
+          .eq("user_id", user.id)
+          .order("updated_at", { ascending: false });
+        if (error) throw error;
 
-        // Load from Firebase first - get all notes from subcollection
-        const userAdviceRef = collection(db, "user_advice", user.uid, "notes");
-        const q = query(userAdviceRef, orderBy("updatedAt", "desc"));
-        const snapshot = await getDocs(q);
+        const adviceNotes: SavedAdvice[] = (data ?? []).map((note) => ({
+          id: note.id,
+          title: note.title || "",
+          body: note.body || "",
+          image: note.image || undefined,
+          createdAt: new Date(note.created_at).toLocaleDateString(),
+          updatedAt: new Date(note.updated_at).toLocaleDateString(),
+        }));
 
-        const adviceNotes: SavedAdvice[] = [];
-        snapshot.forEach((doc) => {
-          const data = doc.data();
-          adviceNotes.push({
-            id: doc.id,
-            title: data.title || "",
-            body: data.body || "",
-            image: data.image,
-            createdAt:
-              data.createdAt?.toDate().toLocaleDateString() ||
-              new Date().toLocaleDateString(),
-            updatedAt:
-              data.updatedAt?.toDate().toLocaleDateString() ||
-              new Date().toLocaleDateString(),
-          });
-        });
-
-        console.log("Loaded", adviceNotes.length, "advice notes from Firebase");
+        console.log("Loaded", adviceNotes.length, "advice notes from Supabase");
         setSavedAdvice(adviceNotes);
 
         Animated.timing(savedAnim, {
@@ -94,7 +79,7 @@ export default function TabTwoScreen() {
           useNativeDriver: true,
         }).start();
       } catch (error) {
-        console.error("Failed to load from Firebase:", error);
+        console.error("Failed to load advice from Supabase:", error);
 
         // Fallback: try to load from local storage
         try {
@@ -225,14 +210,16 @@ export default function TabTwoScreen() {
     }
 
     try {
-      const userAdviceRef = collection(db, "user_advice", user.uid, "notes");
-      const docRef = await addDoc(userAdviceRef, {
-        ...data,
-        userId: user.uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      await saveLocally(docRef.id);
+      const { data: savedNote, error } = await getSupabaseClient()
+        .from("advice_notes")
+        .insert({
+          ...data,
+          user_id: user.id,
+        })
+        .select("id")
+        .single();
+      if (error) throw error;
+      await saveLocally(savedNote.id);
       Alert.alert("Success", "Your advice has been saved to the cloud! 📱☁️");
     } catch (error: any) {
       console.error("Failed to save note:", error);

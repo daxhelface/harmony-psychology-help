@@ -1,7 +1,7 @@
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Print from "expo-print";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
     Alert,
     KeyboardAvoidingView,
@@ -15,7 +15,9 @@ import {
 
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
+import { useAuth } from "@/contexts/AuthContext";
 import { useAppTheme } from "@/contexts/ThemeContext";
+import { getSupabaseClient } from "@/supabaseClient";
 
 const PROMPT_STORAGE_KEY = "journal_prompt_state_v1";
 const JOURNAL_ENTRIES_KEY = "journal_entries_v1";
@@ -77,7 +79,19 @@ const PROMPTS = Array.from({ length: 200 }, (_, index) => {
 const formatDate = (date: Date) => date.toISOString().split("T")[0];
 const formatTime = (date: Date) => date.toTimeString().slice(0, 5);
 
+type JournalEntry = {
+  id: string;
+  title: string | null;
+  name: string | null;
+  date: string;
+  time: string;
+  content: string;
+  mood: number | null;
+  createdAt: number;
+};
+
 export default function JournalScreen() {
+  const { user } = useAuth();
   const { darkMode } = useAppTheme();
   const [entry, setEntry] = useState("");
   const [entryTitle, setEntryTitle] = useState("");
@@ -85,7 +99,7 @@ export default function JournalScreen() {
   const [entryDate, setEntryDate] = useState(formatDate(new Date()));
   const [entryTime, setEntryTime] = useState(formatTime(new Date()));
   const [promptIndex, setPromptIndex] = useState(0);
-  const [entries, setEntries] = useState<Array<any>>([]);
+  const [entries, setEntries] = useState<JournalEntry[]>([]);
   const [mood, setMood] = useState<number | null>(null);
   const moodOptions = [
     { value: 1, label: "Very low", icon: "sentiment-very-dissatisfied" },
@@ -94,6 +108,40 @@ export default function JournalScreen() {
     { value: 4, label: "Good", icon: "sentiment-satisfied" },
     { value: 5, label: "Great", icon: "sentiment-very-satisfied" },
   ] as const;
+
+  const loadEntries = useCallback(async () => {
+    try {
+      if (user) {
+        const { data, error } = await getSupabaseClient()
+          .from("journal_entries")
+          .select("id, title, name, entry_date, entry_time, content, mood, created_at")
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: false });
+        if (error) throw error;
+        setEntries(
+          (data ?? []).map((item) => ({
+            id: item.id,
+            title: item.title,
+            name: item.name,
+            date: item.entry_date,
+            time: String(item.entry_time).slice(0, 5),
+            content: item.content,
+            mood: item.mood,
+            createdAt: new Date(item.created_at).getTime(),
+          })),
+        );
+        return;
+      }
+
+      const raw = await AsyncStorage.getItem(JOURNAL_ENTRIES_KEY);
+      if (raw) {
+        setEntries(JSON.parse(raw) as JournalEntry[]);
+      }
+    } catch (error) {
+      console.error("Failed to load journal entries:", error);
+      Alert.alert("Journal unavailable", "Could not load your saved entries.");
+    }
+  }, [user]);
 
   useEffect(() => {
     const loadPrompt = async () => {
@@ -135,19 +183,8 @@ export default function JournalScreen() {
     };
 
     loadPrompt();
-    loadEntries();
-  }, []);
-
-  const loadEntries = async () => {
-    try {
-      const raw = await AsyncStorage.getItem(JOURNAL_ENTRIES_KEY);
-      if (raw) {
-        setEntries(JSON.parse(raw));
-      }
-    } catch (error) {
-      console.warn("Failed to load journal entries", error);
-    }
-  };
+    void loadEntries();
+  }, [loadEntries]);
 
   const handleSetNow = () => {
     const now = new Date();
@@ -161,9 +198,8 @@ export default function JournalScreen() {
       return;
     }
 
-    const id = `${Date.now()}`;
-    const newEntry = {
-      id,
+    const newEntry: JournalEntry = {
+      id: `${Date.now()}`,
       title: entryTitle || null,
       name: entryName || null,
       date: entryDate,
@@ -174,14 +210,38 @@ export default function JournalScreen() {
     };
 
     try {
-      const updated = [newEntry, ...entries];
-      await AsyncStorage.setItem(JOURNAL_ENTRIES_KEY, JSON.stringify(updated));
+      let savedEntry = newEntry;
+      if (user) {
+        const { data, error } = await getSupabaseClient()
+          .from("journal_entries")
+          .insert({
+            user_id: user.id,
+            title: newEntry.title,
+            name: newEntry.name,
+            entry_date: newEntry.date,
+            entry_time: newEntry.time,
+            content: newEntry.content,
+            mood: newEntry.mood,
+          })
+          .select("id, created_at")
+          .single();
+        if (error) throw error;
+        savedEntry = {
+          ...newEntry,
+          id: data.id,
+          createdAt: new Date(data.created_at).getTime(),
+        };
+      } else {
+        const updated = [newEntry, ...entries];
+        await AsyncStorage.setItem(JOURNAL_ENTRIES_KEY, JSON.stringify(updated));
+      }
+      const updated = [savedEntry, ...entries];
       setEntries(updated);
       setEntry("");
       setEntryTitle("");
       setEntryName("");
       setMood(null);
-      logAnalyticsEvent("journal_entry_saved", { id });
+      logAnalyticsEvent("journal_entry_saved", { id: savedEntry.id });
       Alert.alert("Saved", "Your journal entry was saved.");
     } catch (error) {
       console.warn("Failed to save entry", error);
@@ -191,12 +251,23 @@ export default function JournalScreen() {
 
   const deleteEntry = async (id: string) => {
     try {
+      if (user) {
+        const { error } = await getSupabaseClient()
+          .from("journal_entries")
+          .delete()
+          .eq("id", id)
+          .eq("user_id", user.id);
+        if (error) throw error;
+      } else {
+        const filtered = entries.filter((entry) => entry.id !== id);
+        await AsyncStorage.setItem(JOURNAL_ENTRIES_KEY, JSON.stringify(filtered));
+      }
       const filtered = entries.filter((e) => e.id !== id);
-      await AsyncStorage.setItem(JOURNAL_ENTRIES_KEY, JSON.stringify(filtered));
       setEntries(filtered);
       logAnalyticsEvent("journal_entry_deleted", { id });
     } catch (error) {
-      console.warn("Failed to delete entry", error);
+      console.error("Failed to delete journal entry:", error);
+      Alert.alert("Delete failed", "Could not delete the journal entry.");
     }
   };
 

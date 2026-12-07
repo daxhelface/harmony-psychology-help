@@ -1,20 +1,17 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import {
-    onAuthStateChanged,
-    updateProfile,
-    User
-} from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
+import { User } from "@supabase/supabase-js";
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { auth, db } from "../firebaseConfig";
+import { getSupabaseClient, isSupabaseConfigured } from "../supabaseClient";
 
 interface UserProfile {
   uid: string;
-  email: string;
+  email?: string | null;
   name?: string;
   photoUrl?: string | null;
+  photoPath?: string | null;
   favourite?: string[];
   image?: string | null;
+  countryCode?: string | null;
   identity?: string;
   age?: number;
   interest?: string;
@@ -48,9 +45,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 }) => {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(isSupabaseConfigured);
 
   useEffect(() => {
+    if (!isSupabaseConfigured) {
+      return;
+    }
+
     const checkVersionAndAuth = async () => {
       try {
         const storedVersion = await AsyncStorage.getItem("app_version");
@@ -67,9 +68,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     };
 
-    checkVersionAndAuth();
+    void checkVersionAndAuth();
 
-    const unsubscribe = onAuthStateChanged(auth, (authUser) => {
+    const supabase = getSupabaseClient();
+    let active = true;
+    const loadProfile = async (authUser: User | null) => {
       if (!authUser) {
         setUser(null);
         setProfile(null);
@@ -78,31 +81,65 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       }
 
       setUser(authUser);
-      (async () => {
-        try {
-          const userDoc = await getDoc(doc(db, "users", authUser.uid));
-          if (userDoc.exists()) {
-            const data = userDoc.data() as UserProfile;
-            setProfile(data);
-            if (!authUser.photoURL && data.photoUrl) {
-              await updateProfile(authUser, {
-                displayName: data.name ?? authUser.displayName ?? undefined,
-                photoURL: data.photoUrl ?? undefined,
-              });
-            }
-          } else {
-            setProfile(null);
-          }
-        } catch (error) {
-          console.error("Error loading profile:", error);
-          setProfile(null);
-        } finally {
-          setLoading(false);
+      try {
+        const { data, error } = await supabase
+          .from("profiles")
+          .select("*")
+          .eq("id", authUser.id)
+          .maybeSingle();
+        if (error) throw error;
+        if (!active) return;
+        let photoUrl: string | null = null;
+        if (data?.photo_url) {
+          const { data: signedPhoto, error: photoError } = await supabase.storage
+            .from("profile-photos")
+            .createSignedUrl(data.photo_url, 24 * 60 * 60);
+          if (photoError) throw photoError;
+          photoUrl = signedPhoto.signedUrl;
         }
-      })();
+        setProfile(
+          data
+            ? {
+                uid: data.id,
+                email: data.email,
+                name: data.name,
+                photoUrl,
+                photoPath: data.photo_url,
+                favourite: data.favourite,
+                image: photoUrl,
+                countryCode: data.country_code,
+                identity: data.identity,
+                age: data.age,
+                interest: data.interest,
+                profileComplete: data.profile_complete,
+              }
+            : null,
+        );
+      } catch (error) {
+        console.error("Error loading profile:", error);
+        if (active) setProfile(null);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (error) console.error("Error loading Supabase session:", error);
+      return loadProfile(data.session?.user ?? null);
+    });
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setLoading(true);
+      setTimeout(() => {
+        void loadProfile(session?.user ?? null);
+      }, 0);
     });
 
-    return unsubscribe;
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   return (
