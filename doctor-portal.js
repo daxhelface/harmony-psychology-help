@@ -20,32 +20,23 @@ const loginEmail = document.getElementById("loginEmail");
 const loginPassword = document.getElementById("loginPassword");
 const signupName = document.getElementById("signupName");
 const signupCountry = document.getElementById("signupCountry");
-const signupCode = document.getElementById("signupCode");
 const signupEmail = document.getElementById("signupEmail");
 const signupPassword = document.getElementById("signupPassword");
 const loginButton = document.getElementById("loginButton");
 const signupButton = document.getElementById("signupButton");
+const resendVerificationButton = document.getElementById("resendVerificationButton");
 const showSignupButton = document.getElementById("showSignupButton");
 const showLoginButton = document.getElementById("showLoginButton");
-const inviteDoctorButton = document.getElementById("inviteDoctorButton");
-const manageInvitesButton = document.getElementById("manageInvitesButton");
-const inviteDialog = document.getElementById("inviteDialog");
-const inviteForm = document.getElementById("inviteForm");
-const inviteEmail = document.getElementById("inviteEmail");
-const createInviteButton = document.getElementById("createInviteButton");
-const inviteResult = document.getElementById("inviteResult");
-const inviteCode = document.getElementById("inviteCode");
-const inviteLink = document.getElementById("inviteLink");
-const inviteError = document.getElementById("inviteError");
-const closeInviteButton = document.getElementById("closeInviteButton");
-const closeInviteResultButton = document.getElementById("closeInviteResultButton");
-const copyInviteLinkButton = document.getElementById("copyInviteLinkButton");
-const copyInviteCodeButton = document.getElementById("copyInviteCodeButton");
-const adminInvitesDialog = document.getElementById("adminInvitesDialog");
-const closeAdminInvitesButton = document.getElementById("closeAdminInvitesButton");
-const refreshInvitesButton = document.getElementById("refreshInvitesButton");
-const inviteRecords = document.getElementById("inviteRecords");
-const adminInvitesError = document.getElementById("adminInvitesError");
+const applicationStatusPanel = document.getElementById("applicationStatusPanel");
+const applicationStatusTitle = document.getElementById("applicationStatusTitle");
+const applicationStatusMessage = document.getElementById("applicationStatusMessage");
+const applicationSignOutButton = document.getElementById("applicationSignOutButton");
+const manageApplicationsButton = document.getElementById("manageApplicationsButton");
+const adminApplicationsDialog = document.getElementById("adminApplicationsDialog");
+const closeAdminApplicationsButton = document.getElementById("closeAdminApplicationsButton");
+const refreshApplicationsButton = document.getElementById("refreshApplicationsButton");
+const doctorApplications = document.getElementById("doctorApplications");
+const adminApplicationsError = document.getElementById("adminApplicationsError");
 const signOutButton = document.getElementById("signOutButton");
 const conversationList = document.getElementById("conversationList");
 const messagesContainer = document.getElementById("messages");
@@ -60,40 +51,8 @@ const countryNames = new Map(
   Array.from(signupCountry.options).map((option) => [option.value, option.textContent]),
 );
 
-const inviteStorageKey = "sikioDoctorInvite";
-const params = new URLSearchParams(window.location.search);
-const inviteFromLink =
-  params.get("invite") ||
-  new URLSearchParams(window.location.hash.slice(1)).get("invite");
-const isValidInviteToken = (token) =>
-  typeof token === "string" && /^[a-f0-9]{64}$/i.test(token);
-const savedInviteToken = sessionStorage.getItem(inviteStorageKey);
-let inviteToken = isValidInviteToken(inviteFromLink)
-  ? inviteFromLink
-  : isValidInviteToken(savedInviteToken)
-    ? savedInviteToken
-    : null;
-
-if (inviteFromLink && !isValidInviteToken(inviteFromLink)) {
-  authError.textContent = "This invitation link is invalid. Ask the administrator for a new one.";
-} else if (inviteToken) {
-  signupCode.value = inviteToken;
-  sessionStorage.setItem(inviteStorageKey, inviteToken);
-  loginForm.hidden = true;
-  signupForm.hidden = false;
-  authSubtitle.textContent =
-    "Use your assigned one-time doctor invitation to create your account.";
-  authHint.textContent = "The invitation is tied to your email and can only be used once.";
-} else {
-  authHint.textContent =
-    "Doctor registration requires a one-time invitation from the Sikio-Chart administrator.";
-}
-if (inviteFromLink) {
-  const cleanUrl = new URL(window.location.href);
-  cleanUrl.searchParams.delete("invite");
-  cleanUrl.hash = "";
-  window.history.replaceState({}, "", cleanUrl);
-}
+authHint.textContent =
+  "Create an account with your verified email and country. An administrator must approve your application before you can access patient chats.";
 
 if (!supabase) {
   authError.textContent =
@@ -141,75 +100,88 @@ const formatDateTime = (timestamp) => {
     : date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 };
 
-async function loadDoctorInvites() {
-  adminInvitesError.textContent = "";
-  inviteRecords.replaceChildren();
+async function loadDoctorApplications() {
+  adminApplicationsError.textContent = "";
+  doctorApplications.replaceChildren();
   const loading = document.createElement("p");
-  loading.className = "invite-description";
-  loading.textContent = "Loading invitations...";
-  inviteRecords.append(loading);
+  loading.className = "application-description";
+  loading.textContent = "Loading doctor applications...";
+  doctorApplications.append(loading);
 
-  const { data, error } = await supabase.rpc("admin_list_doctor_invites");
+  const { data, error } = await supabase.rpc("admin_list_doctor_applications");
   if (error) throw error;
 
-  inviteRecords.replaceChildren();
+  doctorApplications.replaceChildren();
   if (!data?.length) {
     const empty = document.createElement("p");
-    empty.className = "invite-description";
-    empty.textContent = "No doctor invitations yet.";
-    inviteRecords.append(empty);
+    empty.className = "application-description";
+    empty.textContent = "No doctor applications yet.";
+    doctorApplications.append(empty);
     return;
   }
 
-  for (const invite of data) {
+  for (const doctor of data) {
     const record = document.createElement("article");
-    record.className = "invite-record";
+    record.className = "application-record";
     record.setAttribute("role", "listitem");
 
     const heading = document.createElement("div");
-    heading.className = "invite-record-heading";
+    heading.className = "application-record-heading";
     const person = document.createElement("div");
     const name = document.createElement("div");
-    name.className = "invite-record-name";
-    name.textContent = invite.doctor_name || "Awaiting doctor signup";
+    name.className = "application-record-name";
+    name.textContent = doctor.doctor_name || "Doctor";
     const email = document.createElement("div");
-    email.className = "invite-record-email";
-    email.textContent = invite.invited_email;
+    email.className = "application-record-meta";
+    email.textContent = doctor.doctor_email;
     person.append(name, email);
 
     const status = document.createElement("span");
-    const validStatuses = ["pending", "used", "expired"];
-    const statusValue = validStatuses.includes(invite.invite_status)
-      ? invite.invite_status
+    const validStatuses = ["pending", "approved", "rejected"];
+    const statusValue = validStatuses.includes(doctor.application_status)
+      ? doctor.application_status
       : "unknown";
-    status.className = "invite-status";
+    status.className = "application-status";
     status.dataset.status = statusValue;
     status.textContent = statusValue;
     heading.append(person, status);
     record.append(heading);
 
     const countryName =
-      countryNames.get(invite.doctor_country_code) ||
-      invite.doctor_country_code ||
+      countryNames.get(doctor.doctor_country_code) ||
+      doctor.doctor_country_code ||
       "";
     if (countryName) {
       const country = document.createElement("div");
-      country.className = "invite-record-country";
+      country.className = "application-record-meta";
       country.textContent = `Country: ${countryName}`;
       record.append(country);
     }
 
     const created = document.createElement("div");
-    created.className = "invite-record-meta";
-    created.textContent = `Invited: ${formatDateTime(invite.created_at)} · Expires: ${formatDateTime(invite.expires_at)}`;
+    created.className = "application-record-meta";
+    created.textContent = `Registered: ${formatDateTime(doctor.created_at)}`;
     record.append(created);
-    if (invite.used_at) {
-      const used = document.createElement("div");
-      used.className = "invite-record-meta";
-      used.textContent = `Activated: ${formatDateTime(invite.used_at)}`;
-      record.append(used);
+
+    if (statusValue === "pending") {
+      const actions = document.createElement("div");
+      actions.className = "application-actions";
+      for (const [action, label] of [
+        ["approve", "Approve doctor"],
+        ["reject", "Reject application"],
+      ]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className =
+          action === "approve" ? "primary-button" : "secondary-button";
+        button.dataset.reviewAction = action;
+        button.dataset.doctorId = doctor.doctor_id;
+        button.textContent = label;
+        actions.append(button);
+      }
+      record.append(actions);
     }
-    inviteRecords.append(record);
+    doctorApplications.append(record);
   }
 }
 
@@ -447,7 +419,32 @@ function listenForConversations() {
     .subscribe();
 }
 
+function showApplicationStatus(status) {
+  const isPending = status === "pending";
+  const isRejected = status === "rejected";
+  authGate.hidden = false;
+  doctorApp.hidden = true;
+  loginForm.hidden = true;
+  signupForm.hidden = true;
+  resendVerificationButton.hidden = true;
+  applicationStatusPanel.hidden = false;
+  authSubtitle.textContent = "Doctor account review";
+  applicationStatusTitle.textContent = isPending
+    ? "Application pending"
+    : isRejected
+      ? "Application not approved"
+      : "Account inactive";
+  applicationStatusMessage.textContent = isPending
+    ? "Your email is verified. An administrator must approve your application before you can access patient chats. Sign in again after approval."
+    : isRejected
+      ? "Your application was not approved. Please contact the Sikio-Chart administrator if you think this is a mistake."
+      : "This doctor account is inactive. Please contact the Sikio-Chart administrator.";
+  authHint.textContent = "";
+  authError.textContent = "";
+}
+
 async function finishDoctorSignIn(user) {
+  resendVerificationButton.hidden = true;
   currentUser = user;
   let { data: doctor, error } = await supabase
     .from("doctors")
@@ -456,13 +453,16 @@ async function finishDoctorSignIn(user) {
     .maybeSingle();
   if (error) throw error;
 
-  if (!doctor && inviteToken) {
-    const { error: redeemError } = await supabase.rpc("redeem_doctor_invite", {
-      invite_token: inviteToken,
-      doctor_name: user.user_metadata?.name || user.email?.split("@")[0] || "Doctor",
-      doctor_country_code: user.user_metadata?.country_code,
-    });
-    if (redeemError) throw redeemError;
+  if (!doctor) {
+    const { error: applicationError } = await supabase.rpc(
+      "submit_doctor_application",
+      {
+        applicant_name:
+          user.user_metadata?.name || user.email?.split("@")[0] || "Doctor",
+        applicant_country_code: user.user_metadata?.country_code,
+      },
+    );
+    if (applicationError) throw applicationError;
     const result = await supabase
       .from("doctors")
       .select("*")
@@ -472,20 +472,18 @@ async function finishDoctorSignIn(user) {
     error = result.error;
     if (error) throw error;
   }
-  if (!doctor || !doctor.active) {
-    throw new Error(
-      "This account is not activated for the doctor portal. Use the invitation assigned to your email.",
-    );
+
+  if (!doctor.active) {
+    showApplicationStatus(doctor.application_status);
+    return;
   }
 
   doctorRecord = doctor;
-  sessionStorage.removeItem(inviteStorageKey);
-  inviteToken = null;
-  signupCode.value = "";
   authGate.hidden = true;
+  applicationStatusPanel.hidden = true;
+  resendVerificationButton.hidden = true;
   doctorApp.hidden = false;
-  inviteDoctorButton.hidden = !doctor.is_admin;
-  manageInvitesButton.hidden = !doctor.is_admin;
+  manageApplicationsButton.hidden = !doctor.is_admin;
   patientStatus.textContent = user.email || "Doctor account";
   listenForConversations();
 }
@@ -494,6 +492,9 @@ async function showAuthError(error) {
   console.error("Doctor portal authentication failed:", error);
   authGate.hidden = false;
   doctorApp.hidden = true;
+  applicationStatusPanel.hidden = true;
+  loginForm.hidden = false;
+  signupForm.hidden = true;
   authError.textContent = error?.message || "Unable to sign in.";
   if (currentUser && supabase) {
     const { error: signOutError } = await supabase.auth.signOut();
@@ -508,6 +509,7 @@ function setAuthBusy(busy, button) {
 
 loginButton.dataset.label = "Sign in";
 signupButton.dataset.label = "Create doctor account";
+resendVerificationButton.dataset.label = "Resend verification email";
 
 loginForm.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -535,21 +537,19 @@ signupForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!supabase) return;
   authError.textContent = "";
-  const token = signupCode.value.trim();
-  if (!isValidInviteToken(token)) {
-    authError.textContent = "Enter the one-time doctor invitation you were given.";
+  applicationStatusPanel.hidden = true;
+  if (!signupName.value.trim()) {
+    authError.textContent = "Enter your full name.";
     return;
   }
   if (!signupCountry.value) {
     authError.textContent = "Choose your country to receive matching patient referrals.";
     return;
   }
-  inviteToken = token;
-  sessionStorage.setItem(inviteStorageKey, token);
   authOperation = true;
   setAuthBusy(true, signupButton);
   try {
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email: signupEmail.value.trim(),
       password: signupPassword.value,
       options: {
@@ -560,8 +560,17 @@ signupForm.addEventListener("submit", async (event) => {
       },
     });
     if (error) throw error;
-    authError.textContent =
-      "Check your email and verify your address. Then return here and sign in to activate your doctor account.";
+    if (!data.user) throw new Error("Supabase did not return the new user.");
+    if (data.session && data.user) {
+      await finishDoctorSignIn(data.user);
+    } else {
+      signupForm.hidden = true;
+      loginForm.hidden = false;
+      resendVerificationButton.hidden = false;
+      authSubtitle.textContent = "Verify your email to submit your doctor application.";
+      authHint.textContent =
+        "Check your inbox and spam folder. If the email does not arrive, use the button below. After verifying, sign in here; an administrator must approve your application before you can access patient chats.";
+    }
   } catch (error) {
     await showAuthError(error);
   } finally {
@@ -571,124 +580,116 @@ signupForm.addEventListener("submit", async (event) => {
 });
 
 showSignupButton.addEventListener("click", () => {
+  applicationStatusPanel.hidden = true;
+  resendVerificationButton.hidden = true;
   loginForm.hidden = true;
   signupForm.hidden = false;
+  authSubtitle.textContent = "Create your doctor account.";
   authError.textContent = "";
 });
 showLoginButton.addEventListener("click", () => {
+  applicationStatusPanel.hidden = true;
+  resendVerificationButton.hidden = true;
   signupForm.hidden = true;
   loginForm.hidden = false;
+  authSubtitle.textContent = "Sign in to manage your patient conversations.";
   authError.textContent = "";
 });
 
-inviteDoctorButton.addEventListener("click", () => {
-  inviteEmail.value = "";
-  inviteError.textContent = "";
-  inviteForm.hidden = false;
-  inviteResult.hidden = true;
-  inviteDialog.hidden = false;
-  inviteEmail.focus();
+resendVerificationButton.addEventListener("click", async () => {
+  const email = signupEmail.value.trim();
+  if (!email || !supabase) {
+    authError.textContent = "Enter the email address used to create your account.";
+    return;
+  }
+  authError.textContent = "";
+  authOperation = true;
+  setAuthBusy(true, resendVerificationButton);
+  try {
+    const { error } = await supabase.auth.resend({ type: "signup", email });
+    if (error) throw error;
+    authHint.textContent =
+      "A new verification email was requested. Check your inbox and spam folder.";
+  } catch (error) {
+    console.error("Could not resend doctor verification email:", error);
+    authError.textContent =
+      error instanceof Error ? error.message : "Could not resend verification email.";
+  } finally {
+    authOperation = false;
+    setAuthBusy(false, resendVerificationButton);
+  }
 });
 
-function closeInviteDialog() {
-  inviteDialog.hidden = true;
-  inviteCode.value = "";
-  inviteLink.value = "";
-  inviteError.textContent = "";
-  inviteForm.hidden = false;
-  inviteResult.hidden = true;
-}
+applicationSignOutButton.addEventListener("click", async () => {
+  const { error } = await supabase.auth.signOut();
+  if (error) {
+    console.error("Doctor application sign out failed:", error);
+    authError.textContent = error.message;
+  }
+});
 
-closeInviteButton.addEventListener("click", closeInviteDialog);
-closeInviteResultButton.addEventListener("click", closeInviteDialog);
-inviteDialog.addEventListener("click", (event) => {
-  if (event.target === inviteDialog) closeInviteDialog();
+manageApplicationsButton.addEventListener("click", () => {
+  adminApplicationsDialog.hidden = false;
+  adminApplicationsError.textContent = "";
+  void loadDoctorApplications().catch((error) => {
+    console.error("Could not load doctor applications:", error);
+    doctorApplications.replaceChildren();
+    adminApplicationsError.textContent =
+      error instanceof Error ? error.message : "Could not load doctor applications.";
+  });
+});
+
+closeAdminApplicationsButton.addEventListener("click", () => {
+  adminApplicationsDialog.hidden = true;
+});
+adminApplicationsDialog.addEventListener("click", (event) => {
+  if (event.target === adminApplicationsDialog) {
+    adminApplicationsDialog.hidden = true;
+  }
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !inviteDialog.hidden) closeInviteDialog();
-  if (event.key === "Escape" && !adminInvitesDialog.hidden) {
-    adminInvitesDialog.hidden = true;
+  if (event.key === "Escape" && !adminApplicationsDialog.hidden) {
+    adminApplicationsDialog.hidden = true;
   }
 });
 
-inviteForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (!supabase) return;
-  inviteError.textContent = "";
-  const email = inviteEmail.value.trim().toLowerCase();
-  createInviteButton.disabled = true;
-  createInviteButton.textContent = "Generating...";
-  inviteDoctorButton.disabled = true;
-  try {
-    const { data, error } = await supabase.rpc("create_doctor_invite", {
-      invited_email: email,
+refreshApplicationsButton.addEventListener("click", () => {
+  void loadDoctorApplications().catch((error) => {
+    console.error("Could not refresh doctor applications:", error);
+    doctorApplications.replaceChildren();
+    adminApplicationsError.textContent =
+      error instanceof Error ? error.message : "Could not refresh doctor applications.";
+  });
+});
+
+doctorApplications.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-review-action]");
+  if (!button) return;
+  const approve = button.dataset.reviewAction === "approve";
+  if (
+    !approve &&
+    !window.confirm("Reject this doctor's application? They will not be able to access patient chats.")
+  ) {
+    return;
+  }
+
+  button.disabled = true;
+  void supabase
+    .rpc("admin_review_doctor_application", {
+      target_doctor_id: button.dataset.doctorId,
+      should_approve: approve,
+    })
+    .then(({ error }) => {
+      if (error) throw error;
+      showToast(approve ? "Doctor application approved." : "Doctor application rejected.");
+      return loadDoctorApplications();
+    })
+    .catch((error) => {
+      console.error("Could not review doctor application:", error);
+      adminApplicationsError.textContent =
+        error instanceof Error ? error.message : "Could not review application.";
+      button.disabled = false;
     });
-    if (error) throw error;
-    const invite = Array.isArray(data) ? data[0] : data;
-    if (!invite?.token || invite.email !== email) {
-      throw new Error("The generated invitation could not be verified.");
-    }
-    const signupUrl = new URL(window.location.href);
-    signupUrl.search = "";
-    signupUrl.hash = `invite=${encodeURIComponent(invite.token)}`;
-    inviteCode.value = invite.token;
-    inviteLink.value = signupUrl.toString();
-    inviteForm.hidden = true;
-    inviteResult.hidden = false;
-  } catch (error) {
-    console.error("Could not create doctor invitation:", error);
-    inviteError.textContent =
-      error instanceof Error ? error.message : "Could not create invitation.";
-  } finally {
-    createInviteButton.disabled = false;
-    createInviteButton.textContent = "Generate invitation";
-    inviteDoctorButton.disabled = false;
-  }
-});
-
-async function copyInviteValue(input, label) {
-  try {
-    await navigator.clipboard.writeText(input.value);
-    showToast(`${label} copied.`);
-  } catch (error) {
-    console.error(`Could not copy doctor ${label.toLowerCase()}:`, error);
-    input.focus();
-    input.select();
-    showToast("Copy was blocked. The text is selected so you can copy it manually.");
-  }
-}
-
-copyInviteLinkButton.addEventListener("click", () =>
-  void copyInviteValue(inviteLink, "Signup link"),
-);
-copyInviteCodeButton.addEventListener("click", () =>
-  void copyInviteValue(inviteCode, "Invitation code"),
-);
-
-manageInvitesButton.addEventListener("click", () => {
-  adminInvitesDialog.hidden = false;
-  adminInvitesError.textContent = "";
-  void loadDoctorInvites().catch((error) => {
-    console.error("Could not load doctor invitations:", error);
-    inviteRecords.replaceChildren();
-    adminInvitesError.textContent =
-      error instanceof Error ? error.message : "Could not load doctor invitations.";
-  });
-});
-
-closeAdminInvitesButton.addEventListener("click", () => {
-  adminInvitesDialog.hidden = true;
-});
-adminInvitesDialog.addEventListener("click", (event) => {
-  if (event.target === adminInvitesDialog) adminInvitesDialog.hidden = true;
-});
-refreshInvitesButton.addEventListener("click", () => {
-  void loadDoctorInvites().catch((error) => {
-    console.error("Could not refresh doctor invitations:", error);
-    inviteRecords.replaceChildren();
-    adminInvitesError.textContent =
-      error instanceof Error ? error.message : "Could not refresh doctor invitations.";
-  });
 });
 
 signOutButton.addEventListener("click", async () => {
@@ -763,10 +764,16 @@ if (supabase) {
       stopListeners();
       currentUser = null;
       doctorRecord = null;
-      inviteDoctorButton.hidden = true;
-      manageInvitesButton.hidden = true;
+      manageApplicationsButton.hidden = true;
       doctorApp.hidden = true;
       authGate.hidden = false;
+      applicationStatusPanel.hidden = true;
+      resendVerificationButton.hidden = true;
+      loginForm.hidden = false;
+      signupForm.hidden = true;
+      authSubtitle.textContent = "Sign in to manage your patient conversations.";
+      authHint.textContent =
+        "Create an account with your verified email and country. An administrator must approve your application before you can access patient chats.";
       return;
     }
     setTimeout(() => {

@@ -1,20 +1,25 @@
 # Supabase doctor support setup
 
 The doctor portal and mobile app use Supabase Auth, Postgres, and Realtime.
-Doctor registration is invitation-only. Database functions generate
-email-bound invitations that expire after seven days and can only be redeemed
-by the invited, email-verified account.
+Doctors self-register with their name, verified email, and country. Their
+portal access remains disabled until an active doctor administrator approves
+their application.
 
 ## Set up the Supabase project
 
-1. Create a Supabase project and enable **Email** sign-in in Authentication >
-   Providers. Configure the confirmation and password-reset email templates.
+1. Create a Supabase project and enable **Email** sign-in and email
+   confirmations in Authentication > Providers. Configure the confirmation
+   email template. For delivery to doctors outside the project organization,
+   configure a custom SMTP provider in Authentication > SMTP Settings. The
+   built-in SMTP service is for testing and only sends to authorized team
+   addresses; do not put SMTP credentials in the app or portal.
 2. In the SQL Editor, run
    [`supabase/migrations/20261207000000_initial_schema.sql`](../supabase/migrations/20261207000000_initial_schema.sql).
    It creates the profile, doctor, journal, advice, conversation, and message
-   tables, country fields, access policies, invitation functions, a private
-   profile-photo Storage bucket, and Realtime publication entries. Re-run this
-   idempotent script after updates so the database matches the app.
+   tables, country fields, access policies, doctor application/approval
+   functions, a private profile-photo Storage bucket, and Realtime publication
+   entries. It also removes the retired doctor invitation table and RPCs. Re-run
+   this idempotent script after updates so the database matches the app.
 3. Copy `.env.example` to `.env`. Set the project URL and the client-side
    publishable/anon key as `EXPO_PUBLIC_SUPABASE_URL` and
    `EXPO_PUBLIC_SUPABASE_ANON_KEY`. Never put the `service_role` key in this
@@ -41,8 +46,8 @@ the generated `dist-doctor` page for local testing or deployment.
 
 ## Bootstrap the first doctor administrator
 
-Since invitations are restricted to administrators, create the first
-administrator directly in the Supabase Dashboard:
+Create the first administrator directly in the Supabase Dashboard so new
+doctor applications can be reviewed:
 
 1. Create the administrator's account under Authentication > Users and mark
    the email as confirmed.
@@ -51,14 +56,16 @@ administrator directly in the Supabase Dashboard:
 
    ```sql
    insert into public.doctors (
-     id, email, display_name, specialty, country_code, active, is_admin
+     id, email, display_name, specialty, country_code,
+     application_status, active, is_admin
    )
    select id, lower(email), 'Doctor Administrator', 'Support Doctor',
-          'YOUR_COUNTRY_CODE', true, true
+          'YOUR_COUNTRY_CODE', 'approved', true, true
    from auth.users
    where lower(email) = lower('admin@example.com')
    on conflict (id) do update
-     set country_code = excluded.country_code, active = true, is_admin = true;
+     set country_code = excluded.country_code, application_status = 'approved',
+         active = true, is_admin = true;
    ```
 
    Replace `YOUR_COUNTRY_CODE` with the administrator's ISO alpha-2 country
@@ -67,14 +74,10 @@ administrator directly in the Supabase Dashboard:
 3. Build the portal with `npm run build:doctor` and deploy the contents of
    `dist-doctor` to a static host. The build reads the Supabase URL and public
    key from `.env` and embeds them in the generated page.
-4. Sign in to the portal and use the invite button to open the invitation
-   form. Enter the doctor's email address, generate the invitation, then copy
-   the code or signup link shown in the HTML dialog and share it privately.
-
-The invite token is a random, 256-bit value. Only its SHA-256 hash is stored in
-the database. The generated signup link opens the doctor signup form with the
-code prefilled. The portal stores it temporarily in the current browser
-session while the invitee verifies their email and signs in.
+4. Sign in to the portal, then open the doctor-applications button to review
+   applicants. Approve a verified doctor to enable their portal access, or
+   reject the application. Doctors can sign up directly from the portal and
+   choose their country; there are no invitation codes.
 
 ## Data migration notes
 
@@ -95,7 +98,7 @@ private, and each user can access files only beneath their own user-ID folder.
 
 - If the app says Supabase is not configured, check the two `EXPO_PUBLIC_`
   values in `.env` and restart Expo.
-- If an invitation fails, check that the user verified the invited email and
-  that the invitation has not expired or been redeemed by another account.
+- If a doctor cannot access chats, confirm their email is verified and their
+  application has been approved by an active administrator.
 - If doctors or messages do not update live, confirm the migration added the
   `doctors`, `conversations`, and `messages` tables to `supabase_realtime`.

@@ -62,8 +62,11 @@ export default function ChatScreen() {
       if (!countryCode) {
         setDoctors([]);
         setSelectedDoctorId("");
+        setMessages([]);
+        setLoadingMessages(false);
         return;
       }
+      setLoadingMessages(true);
       const { data, error } = await supabase
         .from("doctors")
         .select("id, email, display_name, specialty, country_code")
@@ -92,6 +95,11 @@ export default function ChatScreen() {
     };
     void loadDoctors().catch((error: unknown) => {
       console.error("Failed to load available doctors:", error);
+      if (!active) return;
+      setDoctors([]);
+      setSelectedDoctorId("");
+      setMessages([]);
+      setLoadingMessages(false);
       Alert.alert(
         "Unable to load doctors",
         error instanceof Error ? error.message : "Please try again later.",
@@ -512,7 +520,11 @@ export default function ChatScreen() {
         <View style={[styles.inputBar, darkMode && styles.inputBarDark]}>
           <TextInput
             style={[styles.input, darkMode && styles.inputDark]}
-            placeholder="Type your message..."
+            placeholder={
+              selectedDoctor
+                ? "Type your message..."
+                : "Choose your country and a doctor first"
+            }
             placeholderTextColor="#999"
             value={messageText}
             onChangeText={setMessageText}

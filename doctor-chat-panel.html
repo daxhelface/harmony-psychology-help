@@ -162,7 +162,7 @@
       line-height: 1.4;
     }
 
-    .invite-overlay {
+    .application-overlay {
       position: fixed;
       inset: 0;
       z-index: 200;
@@ -172,7 +172,7 @@
       background: rgba(0, 0, 0, 0.72);
     }
 
-    .invite-card {
+    .application-card {
       width: min(100%, 480px);
       padding: 24px;
       border: 1px solid #37464e;
@@ -181,48 +181,42 @@
       box-shadow: 0 24px 70px rgba(0, 0, 0, 0.4);
     }
 
-    .invite-card h2 {
+    .application-card h2 {
       margin-bottom: 8px;
       font-size: 20px;
     }
 
-    .invite-description,
-    .invite-warning {
+    .application-description {
       margin-bottom: 16px;
       color: #aab7bf;
       font-size: 14px;
       line-height: 1.5;
     }
 
-    .invite-warning {
-      margin: 14px 0 0;
-      color: #f4c27a;
-    }
-
-    .admin-invites-card {
+    .admin-applications-card {
       max-height: min(86vh, 760px);
       overflow-y: auto;
     }
 
-    .admin-invites-heading,
-    .invite-record-heading {
+    .admin-applications-heading,
+    .application-record-heading {
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
       gap: 12px;
     }
 
-    .admin-invites-heading {
+    .admin-applications-heading {
       margin-bottom: 12px;
     }
 
-    .invite-records {
+    .application-records {
       display: grid;
       gap: 10px;
       margin-top: 16px;
     }
 
-    .invite-record {
+    .application-record {
       padding: 14px;
       border: 1px solid var(--panel-border, rgba(180, 206, 232, 0.13));
       border-radius: 12px;
@@ -230,21 +224,19 @@
       animation: cardArrive 260ms ease both;
     }
 
-    .invite-record-name {
+    .application-record-name {
       color: #edf5ff;
       font-weight: 700;
     }
 
-    .invite-record-email,
-    .invite-record-meta,
-    .invite-record-country {
+    .application-record-meta {
       margin-top: 5px;
       color: #9aacc2;
       font-size: 13px;
       overflow-wrap: anywhere;
     }
 
-    .invite-status {
+    .application-status {
       flex: 0 0 auto;
       padding: 5px 9px;
       border: 1px solid rgba(97, 227, 194, 0.22);
@@ -256,39 +248,23 @@
       text-transform: capitalize;
     }
 
-    .invite-status[data-status="expired"] {
+    .application-status[data-status="rejected"] {
       border-color: rgba(255, 170, 140, 0.22);
       background: rgba(255, 170, 140, 0.08);
       color: #ffb59c;
     }
 
-    .invite-status[data-status="used"] {
+    .application-status[data-status="approved"] {
       border-color: rgba(130, 153, 255, 0.25);
       background: rgba(130, 153, 255, 0.1);
       color: #b7c3ff;
     }
 
-    .invite-actions {
+    .application-actions {
       display: flex;
       flex-wrap: wrap;
       gap: 10px;
       margin-top: 14px;
-    }
-
-    .invite-result {
-      display: grid;
-      gap: 12px;
-    }
-
-    .invite-result label {
-      display: grid;
-      gap: 6px;
-      color: #aab7bf;
-      font-size: 13px;
-    }
-
-    .invite-result input {
-      min-width: 0;
     }
 
     .sr-only {
@@ -1113,8 +1089,7 @@
 
     .auth-subtitle,
     .auth-hint,
-    .invite-description,
-    .invite-result label {
+    .application-description {
       color: var(--text-muted);
     }
 
@@ -1310,25 +1285,21 @@
       color: #dce8f8;
     }
 
-    .invite-overlay {
+    .application-overlay {
       background: rgba(4, 10, 19, 0.76);
       backdrop-filter: blur(8px);
     }
 
-    .invite-card {
+    .application-card {
       border-color: var(--panel-border);
       background: rgba(16, 27, 45, 0.97);
       box-shadow: 0 32px 90px rgba(0, 0, 0, 0.52);
       animation: cardArrive 360ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
     }
 
-    .invite-card h2 {
+    .application-card h2 {
       color: var(--text-main);
       letter-spacing: -0.03em;
-    }
-
-    .invite-warning {
-      color: #f6cf8b;
     }
 
     .toast {
@@ -1388,7 +1359,7 @@
       <input id="loginEmail" class="auth-input" type="email" placeholder="Email address" autocomplete="email" required />
       <input id="loginPassword" class="auth-input" type="password" placeholder="Password" autocomplete="current-password" required />
       <button id="loginButton" class="primary-button" type="submit">Sign in</button>
-      <button id="showSignupButton" class="secondary-button" type="button">Sign up with doctor code</button>
+      <button id="showSignupButton" class="secondary-button" type="button">Create doctor account</button>
     </form>
     <form id="signupForm" class="auth-form" hidden>
       <input id="signupName" class="auth-input" type="text" placeholder="Full name" autocomplete="name" required />
@@ -1396,61 +1367,40 @@
         <option value="">Select your country</option>
         __COUNTRY_OPTIONS__
       </select>
-      <input id="signupCode" class="auth-input" type="password" placeholder="Private doctor activation code" autocomplete="off" maxlength="64" aria-label="Private doctor activation code" required />
       <input id="signupEmail" class="auth-input" type="email" placeholder="Email address" autocomplete="email" required />
       <input id="signupPassword" class="auth-input" type="password" placeholder="Password (at least 8 characters)" autocomplete="new-password" minlength="8" required />
       <button id="signupButton" class="primary-button" type="submit">Create doctor account</button>
       <button id="showLoginButton" class="secondary-button" type="button">Back to sign in</button>
     </form>
+    <button id="resendVerificationButton" class="secondary-button" type="button" hidden>
+      Resend verification email
+    </button>
+    <section id="applicationStatusPanel" class="auth-form" hidden>
+      <h2 id="applicationStatusTitle">Application status</h2>
+      <p id="applicationStatusMessage" class="application-description"></p>
+      <button id="applicationSignOutButton" class="secondary-button" type="button">Sign out</button>
+    </section>
     <p id="authHint" class="auth-hint"></p>
     <p id="authError" class="auth-error" role="alert"></p>
   </div>
 </section>
 
-<section id="inviteDialog" class="invite-overlay" role="dialog" aria-modal="true" aria-labelledby="inviteTitle" hidden>
-  <div class="invite-card">
-    <h2 id="inviteTitle">Invite a doctor</h2>
-    <p class="invite-description">Create a private, one-time signup link for a doctor's email address.</p>
-    <form id="inviteForm" class="auth-form">
-      <label class="sr-only" for="inviteEmail">Doctor email address</label>
-      <input id="inviteEmail" class="auth-input" type="email" placeholder="Doctor email address" autocomplete="email" required />
-      <div class="invite-actions">
-        <button id="createInviteButton" class="primary-button" type="submit">Generate invitation</button>
-        <button id="closeInviteButton" class="secondary-button" type="button">Cancel</button>
-      </div>
-    </form>
-    <div id="inviteResult" class="invite-result" hidden>
-      <label for="inviteCode">One-time invitation code</label>
-      <input id="inviteCode" class="auth-input" type="text" readonly />
-      <label for="inviteLink">Doctor signup link</label>
-      <input id="inviteLink" class="auth-input" type="url" readonly />
-      <div class="invite-actions">
-        <button id="copyInviteLinkButton" class="primary-button" type="button">Copy signup link</button>
-        <button id="copyInviteCodeButton" class="secondary-button" type="button">Copy code</button>
-        <button id="closeInviteResultButton" class="secondary-button" type="button">Done</button>
-      </div>
-      <p class="invite-warning">This code is shown only once, expires after 7 days, and is tied to the invited email. Share it privately.</p>
-    </div>
-    <p id="inviteError" class="auth-error" role="alert"></p>
-  </div>
-</section>
-
-<section id="adminInvitesDialog" class="invite-overlay" role="dialog" aria-modal="true" aria-labelledby="adminInvitesTitle" hidden>
-  <div class="invite-card admin-invites-card">
-    <div class="admin-invites-heading">
+<section id="adminApplicationsDialog" class="application-overlay" role="dialog" aria-modal="true" aria-labelledby="adminApplicationsTitle" hidden>
+  <div class="application-card admin-applications-card">
+    <div class="admin-applications-heading">
       <div>
-        <h2 id="adminInvitesTitle">Doctor invitations</h2>
-        <p class="invite-description">Review invitee details and signup status. Security codes are never stored or shown again after creation.</p>
+        <h2 id="adminApplicationsTitle">Doctor applications</h2>
+        <p class="application-description">Review the doctor's verified email, name, and country before approving portal access.</p>
       </div>
-      <button id="closeAdminInvitesButton" class="icon-button" type="button" aria-label="Close invitations">
+      <button id="closeAdminApplicationsButton" class="icon-button" type="button" aria-label="Close doctor applications">
         <i class="fa-solid fa-xmark"></i>
       </button>
     </div>
-    <div class="invite-actions">
-      <button id="refreshInvitesButton" class="primary-button" type="button">Refresh list</button>
+    <div class="application-actions">
+      <button id="refreshApplicationsButton" class="primary-button" type="button">Refresh list</button>
     </div>
-    <div id="inviteRecords" class="invite-records" role="list" aria-live="polite"></div>
-    <p id="adminInvitesError" class="auth-error" role="alert"></p>
+    <div id="doctorApplications" class="application-records" role="list" aria-live="polite"></div>
+    <p id="adminApplicationsError" class="auth-error" role="alert"></p>
   </div>
 </section>
 
@@ -1469,11 +1419,8 @@
       </div>
 
       <div class="header-tools">
-        <button id="manageInvitesButton" class="icon-button" title="View doctor invitations" aria-label="View doctor invitations" hidden>
+        <button id="manageApplicationsButton" class="icon-button" title="Review doctor applications" aria-label="Review doctor applications" hidden>
           <i class="fa-solid fa-user-check"></i>
-        </button>
-        <button id="inviteDoctorButton" class="icon-button" title="Create doctor invite" aria-label="Create doctor invite" hidden>
-          <i class="fa-solid fa-user-plus"></i>
         </button>
         <button id="signOutButton" class="icon-button" title="Sign out" aria-label="Sign out">
           <i class="fa-solid fa-right-from-bracket"></i>

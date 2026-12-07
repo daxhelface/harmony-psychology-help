@@ -33,6 +33,10 @@ shown doctors registered for the same country. Journal entries are private to
 their owner. Profile photos are stored in the private `profile-photos` bucket
 and displayed using temporary signed URLs.
 
+Doctors can create an account without an invitation code. After verifying
+their email, their application stays pending until an administrator approves
+it in the doctor portal.
+
 ## Get started
 
 1. Install dependencies

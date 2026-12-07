@@ -22,20 +22,12 @@ create table if not exists public.doctors (
   display_name text not null,
   specialty text not null default 'Support Doctor',
   country_code text,
+  application_status text not null default 'approved'
+    check (application_status in ('pending', 'approved', 'rejected')),
   active boolean not null default true,
   is_admin boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
-);
-
-create table if not exists public.doctor_invites (
-  token_hash text primary key,
-  email text not null,
-  created_by uuid not null references auth.users (id),
-  created_at timestamptz not null default now(),
-  expires_at timestamptz not null,
-  used_by uuid references auth.users (id),
-  used_at timestamptz
 );
 
 create table if not exists public.conversations (
@@ -78,6 +70,9 @@ alter table public.profiles
   add column if not exists country_code text;
 alter table public.doctors
   add column if not exists country_code text;
+alter table public.doctors
+  add column if not exists application_status text not null default 'approved'
+  check (application_status in ('pending', 'approved', 'rejected'));
 
 create table if not exists public.journal_entries (
   id uuid primary key default gen_random_uuid(),
@@ -218,44 +213,15 @@ create trigger protect_message_update
 before update on public.messages
 for each row execute function public.guard_message_update();
 
-create or replace function public.create_doctor_invite(invited_email text)
-returns table (token text, email text, expires_at timestamptz)
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  generated_token text;
-  normalized_email text := lower(trim(invited_email));
-  invite_expiry timestamptz := now() + interval '7 days';
-begin
-  if not public.is_doctor_admin() then
-    raise exception 'Only an active doctor administrator can invite doctors'
-      using errcode = '42501';
-  end if;
-  if normalized_email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' then
-    raise exception 'Enter a valid doctor email address' using errcode = '22023';
-  end if;
-
-  generated_token := encode(extensions.gen_random_bytes(32), 'hex');
-  insert into public.doctor_invites (token_hash, email, created_by, expires_at)
-  values (
-    encode(extensions.digest(generated_token, 'sha256'), 'hex'),
-    normalized_email,
-    auth.uid(),
-    invite_expiry
-  );
-  return query select generated_token, normalized_email, invite_expiry;
-end;
-$$;
-
+drop function if exists public.create_doctor_invite(text);
 drop function if exists public.redeem_doctor_invite(text, text, text);
+drop function if exists public.redeem_doctor_invite(text, text, text, text);
+drop function if exists public.admin_list_doctor_invites();
+drop table if exists public.doctor_invites;
 
-create or replace function public.redeem_doctor_invite(
-  invite_token text,
-  doctor_name text,
-  doctor_specialty text default 'Support Doctor',
-  doctor_country_code text default null
+create or replace function public.submit_doctor_application(
+  applicant_name text,
+  applicant_country_code text
 )
 returns void
 language plpgsql
@@ -263,15 +229,13 @@ security definer
 set search_path = ''
 as $$
 declare
-  invite_row public.doctor_invites%rowtype;
   auth_email text;
   verified_at timestamptz;
-  normalized_name text := trim(doctor_name);
-  normalized_specialty text := trim(doctor_specialty);
-  normalized_country_code text := upper(trim(doctor_country_code));
+  normalized_name text := trim(applicant_name);
+  normalized_country_code text := upper(trim(applicant_country_code));
 begin
   if auth.uid() is null then
-    raise exception 'Sign in before activating a doctor account'
+    raise exception 'Sign in before submitting a doctor application'
       using errcode = '28000';
   end if;
   select lower(u.email), u.email_confirmed_at
@@ -279,62 +243,42 @@ begin
     from auth.users u
     where u.id = auth.uid();
   if verified_at is null then
-    raise exception 'Verify your email address before activating your doctor account'
+    raise exception 'Verify your email address before applying'
       using errcode = '42501';
   end if;
-  if normalized_name = '' or char_length(normalized_name) > 120
-    or normalized_specialty = '' or char_length(normalized_specialty) > 120 then
-    raise exception 'Enter a valid name and specialty' using errcode = '22023';
+  if normalized_name is null or normalized_name = ''
+    or char_length(normalized_name) > 120 then
+    raise exception 'Enter a valid name' using errcode = '22023';
   end if;
   if normalized_country_code is null or normalized_country_code !~ '^[A-Z]{2}$' then
     raise exception 'Choose a valid country' using errcode = '22023';
   end if;
-  if invite_token is null or char_length(invite_token) <> 64 then
-    raise exception 'The invitation is invalid or expired' using errcode = '22023';
-  end if;
 
-  select * into invite_row
-  from public.doctor_invites i
-  where i.token_hash = encode(extensions.digest(invite_token, 'sha256'), 'hex')
-  for update;
-  if not found or invite_row.email <> auth_email
-    or invite_row.expires_at <= now()
-    or (invite_row.used_by is not null and invite_row.used_by <> auth.uid()) then
-    raise exception 'The invitation is invalid, expired, or assigned to another email'
-      using errcode = '42501';
-  end if;
-
-  update public.doctor_invites
-  set used_by = auth.uid(), used_at = coalesce(used_at, now())
-  where token_hash = invite_row.token_hash;
-
-  insert into public.doctors (id, email, display_name, specialty, country_code)
+  insert into public.doctors (
+    id, email, display_name, specialty, country_code, application_status, active, is_admin
+  )
   values (
     auth.uid(),
     auth_email,
     normalized_name,
-    normalized_specialty,
-    normalized_country_code
+    'Support Doctor',
+    normalized_country_code,
+    'pending',
+    false,
+    false
   )
-  on conflict (id) do update
-    set email = excluded.email,
-        display_name = excluded.display_name,
-        specialty = excluded.specialty,
-        country_code = excluded.country_code,
-        active = true,
-        updated_at = now();
+  on conflict (id) do nothing;
 end;
 $$;
 
-create or replace function public.admin_list_doctor_invites()
+create or replace function public.admin_list_doctor_applications()
 returns table (
-  invited_email text,
+  doctor_id uuid,
   doctor_name text,
+  doctor_email text,
   doctor_country_code text,
-  invite_status text,
-  created_at timestamptz,
-  expires_at timestamptz,
-  used_at timestamptz
+  application_status text,
+  created_at timestamptz
 )
 language plpgsql
 security definer
@@ -342,39 +286,67 @@ set search_path = ''
 as $$
 begin
   if not public.is_doctor_admin() then
-    raise exception 'Only an active doctor administrator can view invitations'
+    raise exception 'Only an active doctor administrator can review applications'
       using errcode = '42501';
   end if;
 
   return query
   select
-    i.email,
-    coalesce(d.display_name, ''),
+    d.id,
+    d.display_name,
+    d.email,
     d.country_code,
-    case
-      when i.used_at is not null then 'used'
-      when i.expires_at <= now() then 'expired'
-      else 'pending'
-    end,
-    i.created_at,
-    i.expires_at,
-    i.used_at
-  from public.doctor_invites i
-  left join public.doctors d on d.id = i.used_by
-  order by i.created_at desc;
+    d.application_status,
+    d.created_at
+  from public.doctors d
+  where not d.is_admin
+  order by d.created_at desc;
 end;
 $$;
 
-revoke all on function public.create_doctor_invite(text) from public, anon;
-revoke all on function public.redeem_doctor_invite(text, text, text, text) from public, anon;
-revoke all on function public.admin_list_doctor_invites() from public, anon;
-grant execute on function public.create_doctor_invite(text) to authenticated;
-grant execute on function public.redeem_doctor_invite(text, text, text, text) to authenticated;
-grant execute on function public.admin_list_doctor_invites() to authenticated;
+create or replace function public.admin_review_doctor_application(
+  target_doctor_id uuid,
+  should_approve boolean
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_doctor_admin() then
+    raise exception 'Only an active doctor administrator can review applications'
+      using errcode = '42501';
+  end if;
+  if target_doctor_id = auth.uid() then
+    raise exception 'Administrators cannot review their own account'
+      using errcode = '42501';
+  end if;
+
+  update public.doctors
+  set active = should_approve,
+      application_status = case when should_approve then 'approved' else 'rejected' end,
+      updated_at = now()
+  where id = target_doctor_id
+    and not is_admin
+    and application_status = 'pending';
+
+  if not found then
+    raise exception 'No pending doctor application was found'
+      using errcode = '22023';
+  end if;
+end;
+$$;
+
+revoke all on function public.submit_doctor_application(text, text) from public, anon;
+revoke all on function public.admin_list_doctor_applications() from public, anon;
+revoke all on function public.admin_review_doctor_application(uuid, boolean) from public, anon;
+grant execute on function public.submit_doctor_application(text, text) to authenticated;
+grant execute on function public.admin_list_doctor_applications() to authenticated;
+grant execute on function public.admin_review_doctor_application(uuid, boolean) to authenticated;
 
 alter table public.profiles enable row level security;
 alter table public.doctors enable row level security;
-alter table public.doctor_invites enable row level security;
 alter table public.conversations enable row level security;
 alter table public.messages enable row level security;
 alter table public.advice_notes enable row level security;
