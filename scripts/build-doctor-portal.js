@@ -25,6 +25,12 @@ function escapeHtmlAttribute(value) {
     .replace(/>/g, "&gt;");
 }
 
+function countryFlag(code) {
+  return String.fromCodePoint(
+    ...Array.from(code, (letter) => 127397 + letter.charCodeAt(0)),
+  );
+}
+
 async function build() {
   let envFile = {};
   try {
@@ -53,7 +59,7 @@ async function build() {
         .sort((left, right) => left[1].localeCompare(right[1]))
         .map(
           ([code, name]) =>
-            `<option value="${escapeHtmlAttribute(code)}">${escapeHtmlAttribute(name)}</option>`,
+            `<option value="${escapeHtmlAttribute(code)}">${countryFlag(code)} ${escapeHtmlAttribute(name)}</option>`,
         )
         .join("\n        "),
     );

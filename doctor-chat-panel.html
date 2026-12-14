@@ -125,6 +125,34 @@
       border-color: #00a884;
     }
 
+    .country-picker {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .country-picker select {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .country-flag-preview,
+    .doctor-country-flag {
+      width: 42px;
+      height: 30px;
+      flex: 0 0 auto;
+      object-fit: contain;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 5px;
+      background: #fff;
+      padding: 2px;
+    }
+
+    .doctor-country-flag {
+      width: 32px;
+      height: 23px;
+    }
+
     .primary-button,
     .secondary-button {
       min-height: 44px;
@@ -717,6 +745,87 @@
       word-break: break-word;
     }
 
+    .message-attachment-image {
+      display: block;
+      max-width: min(58vw, 380px);
+      max-height: 380px;
+      border-radius: 10px;
+      object-fit: contain;
+    }
+
+    .message-attachment-audio {
+      display: block;
+      width: min(58vw, 320px);
+      min-width: 220px;
+    }
+
+    .message-view-once-button {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 13px;
+      border: 0;
+      border-radius: 18px;
+      background: linear-gradient(120deg, #18b994, #4279a8);
+      color: #fff;
+      font: inherit;
+      font-weight: 650;
+      cursor: pointer;
+    }
+
+    .message-view-once-button:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+
+    .view-once-dialog {
+      width: min(520px, calc(100vw - 32px));
+      max-height: min(85vh, 760px);
+      padding: 20px;
+      border: 1px solid var(--panel-border, rgba(180, 206, 232, 0.16));
+      border-radius: 18px;
+      background: #101b2d;
+      color: #edf5ff;
+    }
+
+    .view-once-dialog::backdrop {
+      background: rgba(0, 0, 0, 0.72);
+    }
+
+    .view-once-dialog-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .view-once-content {
+      max-height: 65vh;
+      overflow: auto;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .view-once-content img {
+      display: block;
+      max-width: 100%;
+      max-height: 60vh;
+      margin: 0 auto;
+      object-fit: contain;
+    }
+
+    .view-once-content audio {
+      display: block;
+      width: 100%;
+    }
+
+    .view-once-warning {
+      margin: 16px 0 0;
+      color: #9aacc2;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
     .message-footer {
       margin-top: 3px;
 
@@ -837,6 +946,37 @@
 
     .composer-button:hover {
       background: #2a3942;
+    }
+
+    .composer-button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .view-once-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      width: auto;
+      min-width: 55px;
+      padding: 0 8px;
+      font-size: 12px;
+    }
+
+    .view-once-button[aria-pressed="true"] {
+      background: rgba(97, 227, 194, 0.18);
+      color: #b7ffef;
+    }
+
+    .recording {
+      color: #ff8292;
+    }
+
+    .recording-status {
+      color: #ff8292;
+      font-size: 11px;
+      white-space: nowrap;
     }
 
     .message-input {
@@ -1363,10 +1503,13 @@
     </form>
     <form id="signupForm" class="auth-form" hidden>
       <input id="signupName" class="auth-input" type="text" placeholder="Full name" autocomplete="name" required />
-      <select id="signupCountry" class="auth-input" aria-label="Country where you practice" required>
-        <option value="">Select your country</option>
-        __COUNTRY_OPTIONS__
-      </select>
+      <div class="country-picker">
+        <select id="signupCountry" class="auth-input" aria-label="Country where you practice" required>
+          <option value="">Select your country</option>
+          __COUNTRY_OPTIONS__
+        </select>
+        <img id="signupCountryFlag" class="country-flag-preview" alt="" hidden />
+      </div>
       <input id="signupEmail" class="auth-input" type="email" placeholder="Email address" autocomplete="email" required />
       <input id="signupPassword" class="auth-input" type="password" placeholder="Password (at least 8 characters)" autocomplete="new-password" minlength="8" required />
       <button id="signupButton" class="primary-button" type="submit">Create doctor account</button>
@@ -1422,6 +1565,7 @@
         <button id="manageApplicationsButton" class="icon-button" title="Review doctor applications" aria-label="Review doctor applications" hidden>
           <i class="fa-solid fa-user-check"></i>
         </button>
+        <img id="doctorCountryFlag" class="doctor-country-flag" alt="" hidden />
         <button id="signOutButton" class="icon-button" title="Sign out" aria-label="Sign out">
           <i class="fa-solid fa-right-from-bracket"></i>
         </button>
@@ -1532,13 +1676,41 @@
     <!-- COMPOSER -->
     <footer class="composer">
 
-      <button class="composer-button">
-        <i class="fa-regular fa-face-smile"></i>
+      <button
+        id="attachButton"
+        class="composer-button"
+        type="button"
+        aria-label="Attach an image"
+        title="Attach an image"
+        disabled
+      >
+        <i class="fa-regular fa-image"></i>
+      </button>
+      <input id="attachmentInput" type="file" accept="image/*" hidden />
+
+      <button
+        id="recordButton"
+        class="composer-button"
+        type="button"
+        aria-label="Record a voice note"
+        title="Record a voice note"
+        disabled
+      >
+        <i class="fa-solid fa-microphone"></i>
       </button>
 
-      <button class="composer-button">
-        <i class="fa-solid fa-paperclip"></i>
+      <button
+        id="viewOnceButton"
+        class="composer-button view-once-button"
+        type="button"
+        aria-pressed="false"
+        title="Send the next message as view once"
+        disabled
+      >
+        <i class="fa-solid fa-eye"></i>
+        <span>Once</span>
       </button>
+      <span id="recordingStatus" class="recording-status" role="status" hidden></span>
 
       <input
         id="messageInput"
@@ -1546,18 +1718,39 @@
         type="text"
         placeholder="Type a message..."
         autocomplete="off"
+        maxlength="5000"
         disabled
       />
 
       <button
         id="sendButton"
         class="composer-button send-button"
+        type="button"
         disabled
       >
         <i class="fa-solid fa-paper-plane"></i>
       </button>
 
     </footer>
+
+    <dialog id="viewOnceDialog" class="view-once-dialog">
+      <div class="view-once-dialog-header">
+        <strong>View once</strong>
+        <button
+          id="closeViewOnceButton"
+          class="composer-button"
+          type="button"
+          aria-label="Close view-once message"
+        >
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div id="viewOnceContent" class="view-once-content"></div>
+      <p class="view-once-warning">
+        This message is removed for both people after opening. Screenshots and
+        screen recordings may still be possible.
+      </p>
+    </dialog>
 
   </main>
 

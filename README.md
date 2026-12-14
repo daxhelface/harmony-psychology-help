@@ -14,9 +14,14 @@ running the app:
 2. Run the SQL migration at
    [`supabase/migrations/20261207000000_initial_schema.sql`](./supabase/migrations/20261207000000_initial_schema.sql)
    in the Supabase SQL Editor. This creates `public.profiles` and the other
-   required tables, policies, and Storage settings. Re-run it after schema
-   updates; it is written to be safe to apply more than once.
-3. Install dependencies and start Expo:
+   required tables, policies, and Storage settings.
+3. Run
+   [`supabase/migrations/20261214000000_chat_media_and_view_once.sql`](./supabase/migrations/20261214000000_chat_media_and_view_once.sql)
+   to enable chat images, voice notes, and optional view-once messages.
+4. Run
+   [`supabase/migrations/20261214010000_fix_chat_attachment_policy_recursion.sql`](./supabase/migrations/20261214010000_fix_chat_attachment_policy_recursion.sql)
+   to avoid recursive RLS checks when inserting regular media messages.
+5. Install dependencies and start Expo:
 
    ```bash
    npm install
@@ -28,14 +33,19 @@ and accounts are not automatically copied; see
 [`docs/doctor-support-setup.md`](./docs/doctor-support-setup.md) for doctor
 portal setup and migration notes.
 
-Patients and doctors select a country using its ISO country code; patients are
-shown doctors registered for the same country. Journal entries are private to
-their owner. Profile photos are stored in the private `profile-photos` bucket
-and displayed using temporary signed URLs.
+Doctors register using their ISO country code. Patients can choose among
+countries that have active doctors and select a doctor there. Journal entries
+are private to their owner. Profile photos are stored in the private
+`profile-photos` bucket and displayed using temporary signed URLs.
 
 Doctors can create an account without an invitation code. After verifying
 their email, their application stays pending until an administrator approves
 it in the doctor portal.
+
+Chat images and voice notes are limited to 10 MB; voice notes stop after five
+minutes. View-once messages are removed for both participants after the
+recipient opens them, but the app cannot prevent screenshots or screen
+recordings.
 
 ## Get started
 

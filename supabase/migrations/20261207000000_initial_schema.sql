@@ -271,7 +271,8 @@ begin
 end;
 $$;
 
-create or replace function public.admin_list_doctor_applications()
+drop function if exists public.admin_list_doctor_applications();
+create function public.admin_list_doctor_applications()
 returns table (
   doctor_id uuid,
   doctor_name text,

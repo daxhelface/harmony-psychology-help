@@ -7,12 +7,17 @@ their application.
 
 ## Set up the Supabase project
 
-1. Create a Supabase project and enable **Email** sign-in and email
-   confirmations in Authentication > Providers. Configure the confirmation
-   email template. For delivery to doctors outside the project organization,
-   configure a custom SMTP provider in Authentication > SMTP Settings. The
-   built-in SMTP service is for testing and only sends to authorized team
-   addresses; do not put SMTP credentials in the app or portal.
+1. Create a Supabase project and enable **Email** sign-in in Authentication >
+   Providers. Email confirmation is optional:
+   - To verify email addresses, enable confirmations and configure a custom
+     SMTP provider in Authentication > SMTP Settings. Supabase's built-in SMTP
+     service is for testing and only sends to authorized team addresses.
+   - To avoid SMTP, disable email confirmations. Supabase Auth will allow
+     immediate sign-in; doctor applications still remain pending until an
+     administrator approves them. Verify a doctor's contact details before
+     approval. Password reset emails still require working email delivery; with
+     no SMTP, Supabase's built-in service only sends to authorized team
+     addresses.
 2. In the SQL Editor, run
    [`supabase/migrations/20261207000000_initial_schema.sql`](../supabase/migrations/20261207000000_initial_schema.sql).
    It creates the profile, doctor, journal, advice, conversation, and message
@@ -20,12 +25,23 @@ their application.
    functions, a private profile-photo Storage bucket, and Realtime publication
    entries. It also removes the retired doctor invitation table and RPCs. Re-run
    this idempotent script after updates so the database matches the app.
-3. Copy `.env.example` to `.env`. Set the project URL and the client-side
+3. Copy `.env.example` to `.env`. Set both the project URL and the client-side
    publishable/anon key as `EXPO_PUBLIC_SUPABASE_URL` and
-   `EXPO_PUBLIC_SUPABASE_ANON_KEY`. Never put the `service_role` key in this
-   app or the doctor portal.
+   `EXPO_PUBLIC_SUPABASE_ANON_KEY`. The key alone is not enough. Never put the
+   `service_role` key in this app or the doctor portal.
 4. In Authentication > URL Configuration, set the app's Site URL and add the
-   mobile/portal domains to the allowed redirect URLs.
+   mobile/portal domains to the allowed redirect URLs.    For local web testing, allow `http://localhost:8081/**` and
+   `http://127.0.0.1:8081/**` for the Expo app. If you use port 8083, allow
+   `http://localhost:8083/**` and `http://127.0.0.1:8083/**` as well. Include
+   the production app URL and native app scheme.
+5. After the initial schema is installed, run
+   [`supabase/migrations/20261214000000_chat_media_and_view_once.sql`](../supabase/migrations/20261214000000_chat_media_and_view_once.sql).
+   It adds private chat attachments, image and voice-note message types, and
+   view-once messages. Apply it before using the media composer in either the
+   app or doctor portal.
+6. Then run
+   [`supabase/migrations/20261214010000_fix_chat_attachment_policy_recursion.sql`](../supabase/migrations/20261214010000_fix_chat_attachment_policy_recursion.sql).
+   It avoids an RLS policy loop when inserting regular media messages.
 
 Start the app with `npm run web` or `npx expo start`. Expo reads `.env` values
 with the `EXPO_PUBLIC_` prefix. Restart the dev server after changing them.
@@ -89,10 +105,19 @@ must create or reset their accounts through Supabase Auth. Keep the Firebase
 project available until its data has been verified in Supabase.
 
 Doctor country codes are ISO 3166-1 alpha-2 values (for example `US`); select
-the administrator's real country in the bootstrap SQL. Patients only see
-active doctors whose country matches their profile. Journal rows are protected
-by owner-only row-level security. The `profile-photos` Storage bucket is
-private, and each user can access files only beneath their own user-ID folder.
+the administrator's real country in the bootstrap SQL. Patients can choose
+from countries with active doctors and start a conversation with a selected
+doctor. Journal rows are protected by owner-only row-level security. The
+`profile-photos` Storage bucket is private, and each user can access files only
+beneath their own user-ID folder.
+
+Chat images and voice notes use the private `chat-attachments` bucket. Uploads
+are limited to 10 MB, and voice notes stop at five minutes. Either participant
+can mark an individual text, image, or voice message as **View once**; its
+payload is removed and media storage is cleaned up when the recipient opens it.
+This feature cannot prevent screenshots, screen recordings, or external
+photography. Microphone access requires permission; production web deployments
+must use HTTPS.
 
 ## Troubleshooting
 
@@ -102,3 +127,5 @@ private, and each user can access files only beneath their own user-ID folder.
   application has been approved by an active administrator.
 - If doctors or messages do not update live, confirm the migration added the
   `doctors`, `conversations`, and `messages` tables to `supabase_realtime`.
+- If an image or voice note fails with code `42P17`, run the chat attachment
+  policy-recursion migration in the SQL Editor.
