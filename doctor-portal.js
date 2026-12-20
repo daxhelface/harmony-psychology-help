@@ -1,7 +1,18 @@
 // The standalone portal loads the Supabase client from its ESM CDN endpoint.
 // eslint-disable-next-line import/no-unresolved
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+import {
+  chatKeyPairFromPrivateKey,
+  decryptChatMessage,
+  decryptPrivateKeyWithPassword,
+  encryptChatMessage,
+  encryptPrivateKeyForPassword,
+  generateChatKeyPair,
+  getWebRandomBytes,
+  isEncryptedChatMessage,
+} from "./utils/chat-crypto.mjs";
 
+const DOCTOR_INVITE_BATCH_SIZE = 30;
 const supabaseUrl = document.querySelector('meta[name="supabase-url"]')?.content;
 const supabaseAnonKey = document.querySelector('meta[name="supabase-anon-key"]')?.content;
 const supabase =
@@ -20,6 +31,8 @@ const loginEmail = document.getElementById("loginEmail");
 const loginPassword = document.getElementById("loginPassword");
 const signupName = document.getElementById("signupName");
 const signupCountry = document.getElementById("signupCountry");
+const signupSpecialty = document.getElementById("signupSpecialty");
+const signupDescription = document.getElementById("signupDescription");
 const signupEmail = document.getElementById("signupEmail");
 const signupPassword = document.getElementById("signupPassword");
 const loginButton = document.getElementById("loginButton");
@@ -37,22 +50,61 @@ const closeAdminApplicationsButton = document.getElementById("closeAdminApplicat
 const refreshApplicationsButton = document.getElementById("refreshApplicationsButton");
 const doctorApplications = document.getElementById("doctorApplications");
 const adminApplicationsError = document.getElementById("adminApplicationsError");
+const createDoctorInviteButton = document.getElementById("createDoctorInviteButton");
+const doctorInviteCode = document.getElementById("doctorInviteCode");
+const doctorInviteMessage = document.getElementById("doctorInviteMessage");
+const doctorInviteError = document.getElementById("doctorInviteError");
+const copyDoctorInviteButton = document.getElementById("copyDoctorInviteButton");
 const signOutButton = document.getElementById("signOutButton");
 const conversationList = document.getElementById("conversationList");
 const messagesContainer = document.getElementById("messages");
 const patientTitle = document.getElementById("patientTitle");
 const patientStatus = document.getElementById("patientStatus");
+const conversationCount = document.getElementById("conversationCount");
+const doctorWorkspaceName = document.getElementById("doctorWorkspaceName");
+const doctorAvatar = document.getElementById("doctorAvatar");
+const doctorCountryValue = document.getElementById("doctorCountryValue");
+const doctorCountrySummary = document.getElementById("doctorCountrySummary");
+const doctorSpecialtyValue = document.getElementById("doctorSpecialtyValue");
+const doctorDescriptionValue = document.getElementById("doctorDescriptionValue");
+const selectedPatientName = document.getElementById("selectedPatientName");
+const selectedPatientCountry = document.getElementById("selectedPatientCountry");
+const selectedPatientStatus = document.getElementById("selectedPatientStatus");
 const messageInput = document.getElementById("messageInput");
 const sendButton = document.getElementById("sendButton");
 const searchInput = document.getElementById("searchInput");
 const toast = document.getElementById("toast");
 const toastText = document.getElementById("toastText");
+const chatEncryptionDialog = document.getElementById("chatEncryptionDialog");
+const chatEncryptionRecoveryPanel = document.getElementById("chatEncryptionRecoveryPanel");
+const chatEncryptionRecoveryKey = document.getElementById("chatEncryptionRecoveryKey");
+const copyChatEncryptionRecoveryButton = document.getElementById(
+  "copyChatEncryptionRecoveryButton",
+);
+const confirmChatEncryptionRecoveryButton = document.getElementById(
+  "confirmChatEncryptionRecoveryButton",
+);
+const chatEncryptionUnlockForm = document.getElementById("chatEncryptionUnlockForm");
+const chatEncryptionPassword = document.getElementById("chatEncryptionPassword");
+const chatEncryptionRecoveryInput = document.getElementById("chatEncryptionRecoveryInput");
+const chatEncryptionError = document.getElementById("chatEncryptionError");
+const chatEncryptionUnlockMessage = document.getElementById(
+  "chatEncryptionUnlockMessage",
+);
+const doctorProfileDialog = document.getElementById("doctorProfileDialog");
+const doctorProfileForm = document.getElementById("doctorProfileForm");
+const doctorPhotoFile = document.getElementById("doctorPhotoFile");
+const doctorPhotoPreview = document.getElementById("doctorPhotoPreview");
+const doctorProfileError = document.getElementById("doctorProfileError");
+const editDoctorProfileButton = document.getElementById("editDoctorProfileButton");
+const saveDoctorProfileButton = document.getElementById("saveDoctorProfileButton");
+const closeDoctorProfileButton = document.getElementById("closeDoctorProfileButton");
 const countryNames = new Map(
   Array.from(signupCountry.options).map((option) => [option.value, option.textContent]),
 );
 
 authHint.textContent =
-  "Create an account with your verified email and country. An administrator must approve your application before you can access patient chats.";
+  "Create a doctor account with your country, specialty, and description. Verify your email, then sign in and set up secure chat to connect with patients.";
 
 if (!supabase) {
   authError.textContent =
@@ -68,6 +120,8 @@ let authOperation = false;
 let messageSending = false;
 let conversationChannel = null;
 let messageChannel = null;
+let doctorEncryptionKeyPair = null;
+let currentPeerPublicKey = null;
 
 const escapeHtml = (value) =>
   String(value ?? "").replace(/[&<>"']/g, (character) => ({
@@ -99,6 +153,140 @@ const formatDateTime = (timestamp) => {
     ? "—"
     : date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 };
+
+const doctorKeyStorageKey = (userId) => `sikio.chat.key.${userId}`;
+const doctorRecoverySavedKey = (userId) => `sikio.chat.recovery.saved.${userId}`;
+
+async function prepareDoctorEncryptionKey(userId, password, recoveryKey = "") {
+  const { data: publicKeyRow, error: publicKeyError } = await supabase
+    .from("chat_public_keys")
+    .select("public_key")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (publicKeyError) throw publicKeyError;
+
+  const localKeyName = doctorKeyStorageKey(userId);
+  let keyPair = null;
+  let created = false;
+  const storedEnvelope = localStorage.getItem(localKeyName);
+  if (storedEnvelope && password) {
+    try {
+      keyPair = await decryptPrivateKeyWithPassword(
+        JSON.parse(storedEnvelope),
+        password,
+      );
+    } catch {
+      if (!recoveryKey) {
+        return {
+          state: "unlock",
+          message:
+            "Enter the account password used on this browser, or enter your recovery key with the current account password.",
+        };
+      }
+    }
+  }
+
+  if (!keyPair && recoveryKey) {
+    keyPair = chatKeyPairFromPrivateKey(recoveryKey.trim());
+  }
+
+  if (!keyPair && publicKeyRow) {
+    return {
+      state: "unlock",
+      message:
+        "This account already has an encryption key. Enter the password for this browser or restore it with your recovery key.",
+    };
+  }
+
+  if (!keyPair) {
+    if (!password) {
+      return {
+        state: "unlock",
+        message: "Enter your doctor account password to set up secure chat.",
+      };
+    }
+    keyPair = await generateChatKeyPair(getWebRandomBytes);
+    created = true;
+  }
+
+  if (publicKeyRow && keyPair.publicKey !== publicKeyRow.public_key) {
+    throw new Error(
+      "That recovery key does not match this account's encryption key.",
+    );
+  }
+
+  const envelope = await encryptPrivateKeyForPassword(keyPair.privateKey, password);
+  localStorage.setItem(localKeyName, JSON.stringify(envelope));
+
+  if (!publicKeyRow) {
+    const { error } = await supabase.from("chat_public_keys").upsert(
+      { user_id: userId, public_key: keyPair.publicKey },
+      { onConflict: "user_id" },
+    );
+    if (error) throw error;
+  }
+
+  doctorEncryptionKeyPair = keyPair;
+  if (recoveryKey) {
+    localStorage.setItem(doctorRecoverySavedKey(userId), "true");
+  }
+  const recoverySaved =
+    localStorage.getItem(doctorRecoverySavedKey(userId)) === "true";
+  return {
+    state: created || !recoverySaved ? "recovery" : "ready",
+    keyPair,
+  };
+}
+
+function showDoctorRecoveryKey(keyPair) {
+  doctorApp.hidden = true;
+  authGate.hidden = true;
+  chatEncryptionUnlockForm.hidden = true;
+  chatEncryptionRecoveryPanel.hidden = false;
+  chatEncryptionError.textContent = "";
+  chatEncryptionRecoveryKey.value = keyPair.privateKey;
+  chatEncryptionDialog.hidden = false;
+}
+
+function showDoctorEncryptionUnlock(message = "") {
+  doctorApp.hidden = true;
+  authGate.hidden = true;
+  chatEncryptionRecoveryPanel.hidden = true;
+  chatEncryptionUnlockForm.hidden = false;
+  chatEncryptionUnlockMessage.textContent =
+    message || "Unlock your end-to-end encryption key to read and send messages.";
+  chatEncryptionError.textContent = "";
+  chatEncryptionDialog.hidden = false;
+}
+
+function activateDoctorApp(user, doctor) {
+  chatEncryptionDialog.hidden = true;
+  authGate.hidden = true;
+  applicationStatusPanel.hidden = true;
+  resendVerificationButton.hidden = true;
+  doctorApp.hidden = false;
+  manageApplicationsButton.hidden = !doctor.is_admin;
+  patientStatus.textContent = "End-to-end encrypted support";
+  doctorWorkspaceName.textContent =
+    doctor.display_name || user.user_metadata?.name || "Doctor workspace";
+  doctorAvatar.textContent =
+    doctorWorkspaceName.textContent.trim().charAt(0).toUpperCase() || "D";
+  const countryName = countryNames.get(doctor.country_code) || "Country not set";
+  doctorCountryValue.textContent = countryName;
+  doctorCountrySummary.textContent = countryName;
+  doctorSpecialtyValue.textContent = doctor.specialty || "Support Doctor";
+  doctorDescriptionValue.textContent =
+    doctor.description || "No practice description on file.";
+  selectedPatientName.textContent = "No patient selected";
+  selectedPatientCountry.textContent = "Choose a consultation to see its details.";
+  selectedPatientStatus.textContent = "Waiting for selection";
+  doctorRecord = doctor;
+  currentUser = user;
+  listenForConversations();
+  if (!doctor.photo_url) {
+    showToast("Add a professional profile photo so patients can recognize you.");
+  }
+}
 
 async function loadDoctorApplications() {
   adminApplicationsError.textContent = "";
@@ -158,6 +346,16 @@ async function loadDoctorApplications() {
       record.append(country);
     }
 
+    const specialty = document.createElement("div");
+    specialty.className = "application-record-meta";
+    specialty.textContent = `Specialty: ${doctor.doctor_specialty || "Not provided"}`;
+    record.append(specialty);
+
+    const description = document.createElement("div");
+    description.className = "application-record-meta";
+    description.textContent = `Description: ${doctor.doctor_description || "Not provided"}`;
+    record.append(description);
+
     const created = document.createElement("div");
     created.className = "application-record-meta";
     created.textContent = `Registered: ${formatDateTime(doctor.created_at)}`;
@@ -195,6 +393,9 @@ function stopListeners() {
 
 function renderConversations() {
   const term = searchInput.value.trim().toLowerCase();
+  conversationCount.textContent = `${conversations.length} ${
+    conversations.length === 1 ? "conversation" : "conversations"
+  }`;
   const visible = conversations.filter(({ data }) =>
     `${data.patientName || ""} ${data.lastMessage || ""}`
       .toLowerCase()
@@ -232,7 +433,7 @@ function renderConversations() {
   }
 }
 
-function renderMessages(items) {
+async function renderMessages(items) {
   messagesContainer.replaceChildren();
   if (!items.length) {
     messagesContainer.innerHTML = `
@@ -251,7 +452,28 @@ function renderMessages(items) {
     bubble.className = `message ${isDoctor ? "doctor" : "patient"}`;
     const text = document.createElement("div");
     text.className = "message-text";
-    text.textContent = message.deleted ? "Message deleted" : message.text;
+    if (message.deleted) {
+      text.textContent = "Message deleted";
+    } else if (isEncryptedChatMessage(message.text)) {
+      try {
+        text.textContent = decryptChatMessage(
+          message.text,
+          isDoctor ? doctorEncryptionKeyPair.publicKey : currentPeerPublicKey,
+          currentPeerPublicKey,
+          doctorEncryptionKeyPair.privateKey,
+        );
+      } catch (error) {
+        console.error("Could not decrypt a chat message:", error);
+        text.textContent = "Unable to decrypt this message. Check the recovery key.";
+      }
+    } else {
+      text.textContent = message.text;
+      bubble.classList.add("legacy-message");
+      const notice = document.createElement("div");
+      notice.className = "legacy-message-note";
+      notice.textContent = "Older message — not end-to-end encrypted";
+      bubble.append(notice);
+    }
     const footer = document.createElement("div");
     footer.className = "message-footer";
     const time = document.createElement("span");
@@ -278,7 +500,7 @@ async function loadMessages(conversationId) {
     .order("created_at", { ascending: true });
   if (error) throw error;
   if (currentConversationId !== conversationId) return;
-  renderMessages(data ?? []);
+  await renderMessages(data ?? []);
 
   const unreadIds = (data ?? [])
     .filter((message) => message.receiver_id === currentUser.id && !message.read)
@@ -297,14 +519,35 @@ async function selectConversation(conversationId) {
   if (!selected) return;
   currentConversationId = selected.id;
   currentConversationData = selected.data;
+  currentPeerPublicKey = null;
   renderConversations();
+  messageInput.disabled = true;
+  sendButton.disabled = true;
+  patientStatus.textContent = "Loading secure conversation...";
+  patientTitle.textContent = selected.data.patientName || "Patient";
+  selectedPatientName.textContent = selected.data.patientName || "Patient";
+  selectedPatientCountry.textContent =
+    selected.data.patientCountry || "Country not provided";
+  selectedPatientStatus.textContent = "Loading encrypted messages";
+  stopMessageListener();
+
+  const { data: patientKey, error: patientKeyError } = await supabase
+    .from("chat_public_keys")
+    .select("public_key")
+    .eq("user_id", selected.data.userId)
+    .maybeSingle();
+  if (patientKeyError) throw patientKeyError;
+  if (!patientKey) {
+    throw new Error(
+      "This patient has not set up secure chat yet. Ask them to open the chat in the app first.",
+    );
+  }
+  if (currentConversationId !== selected.id) return;
+  currentPeerPublicKey = patientKey.public_key;
   messageInput.disabled = false;
   sendButton.disabled = false;
-  patientStatus.textContent = selected.data.patientCountry
-    ? `Patient country: ${selected.data.patientCountry}`
-    : "Sikio-Chart support conversation";
-  patientTitle.textContent = selected.data.patientName || "Patient";
-  stopMessageListener();
+  patientStatus.textContent = "End-to-end encrypted support conversation";
+  selectedPatientStatus.textContent = "End-to-end encrypted";
 
   const { data: patient, error: patientError } = await supabase
     .from("profiles")
@@ -314,6 +557,7 @@ async function selectConversation(conversationId) {
   if (patientError) console.warn("Patient profile is not available:", patientError);
   if (currentConversationId === selected.id && patient?.name) {
     patientTitle.textContent = patient.name;
+    selectedPatientName.textContent = patient.name;
   }
 
   await loadMessages(selected.id);
@@ -388,6 +632,9 @@ async function loadConversations() {
     currentConversationData = null;
     stopMessageListener();
     messagesContainer.replaceChildren();
+    selectedPatientName.textContent = "No patient selected";
+    selectedPatientCountry.textContent = "Choose a consultation to see its details.";
+    selectedPatientStatus.textContent = "Waiting for selection";
   }
 }
 
@@ -420,57 +667,38 @@ function listenForConversations() {
 }
 
 function showApplicationStatus(status) {
-  const isPending = status === "pending";
-  const isRejected = status === "rejected";
   authGate.hidden = false;
+  chatEncryptionDialog.hidden = true;
   doctorApp.hidden = true;
   loginForm.hidden = true;
   signupForm.hidden = true;
   resendVerificationButton.hidden = true;
   applicationStatusPanel.hidden = false;
-  authSubtitle.textContent = "Doctor account review";
-  applicationStatusTitle.textContent = isPending
-    ? "Application pending"
-    : isRejected
-      ? "Application not approved"
-      : "Account inactive";
-  applicationStatusMessage.textContent = isPending
-    ? "Your email is verified. An administrator must approve your application before you can access patient chats. Sign in again after approval."
-    : isRejected
-      ? "Your application was not approved. Please contact the Sikio-Chart administrator if you think this is a mistake."
-      : "This doctor account is inactive. Please contact the Sikio-Chart administrator.";
+  authSubtitle.textContent = "Doctor account unavailable";
+  applicationStatusTitle.textContent =
+    status === "rejected" ? "Doctor account unavailable" : "Doctor account inactive";
+  applicationStatusMessage.textContent =
+    "This doctor account is not active. Contact Sikio-Chart support for help.";
   authHint.textContent = "";
   authError.textContent = "";
 }
 
-async function finishDoctorSignIn(user) {
+async function finishDoctorSignIn(user, password = null) {
   resendVerificationButton.hidden = true;
   currentUser = user;
   let { data: doctor, error } = await supabase
     .from("doctors")
-    .select("*")
+    .select(
+      "id, active, is_admin, application_status, photo_url, display_name, specialty, description, country_code",
+    )
     .eq("id", user.id)
     .maybeSingle();
   if (error) throw error;
 
   if (!doctor) {
-    const { error: applicationError } = await supabase.rpc(
-      "submit_doctor_application",
-      {
-        applicant_name:
-          user.user_metadata?.name || user.email?.split("@")[0] || "Doctor",
-        applicant_country_code: user.user_metadata?.country_code,
-      },
+    throw new Error(
+      "No doctor profile is linked to this account. Create an account from the doctor portal.",
     );
-    if (applicationError) throw applicationError;
-    const result = await supabase
-      .from("doctors")
-      .select("*")
-      .eq("id", user.id)
-      .single();
-    doctor = result.data;
-    error = result.error;
-    if (error) throw error;
   }
 
   if (!doctor.active) {
@@ -479,18 +707,22 @@ async function finishDoctorSignIn(user) {
   }
 
   doctorRecord = doctor;
-  authGate.hidden = true;
-  applicationStatusPanel.hidden = true;
-  resendVerificationButton.hidden = true;
-  doctorApp.hidden = false;
-  manageApplicationsButton.hidden = !doctor.is_admin;
-  patientStatus.textContent = user.email || "Doctor account";
-  listenForConversations();
+  const encryption = await prepareDoctorEncryptionKey(user.id, password);
+  if (encryption.state === "unlock") {
+    showDoctorEncryptionUnlock(encryption.message);
+    return;
+  }
+  if (encryption.state === "recovery") {
+    showDoctorRecoveryKey(encryption.keyPair);
+    return;
+  }
+  activateDoctorApp(user, doctor);
 }
 
 async function showAuthError(error) {
   console.error("Doctor portal authentication failed:", error);
   authGate.hidden = false;
+  chatEncryptionDialog.hidden = true;
   doctorApp.hidden = true;
   applicationStatusPanel.hidden = true;
   loginForm.hidden = false;
@@ -524,12 +756,68 @@ loginForm.addEventListener("submit", async (event) => {
     });
     if (error) throw error;
     if (!data.user) throw new Error("Supabase did not return a signed-in user.");
-    await finishDoctorSignIn(data.user);
+    await finishDoctorSignIn(data.user, loginPassword.value);
+    loginPassword.value = "";
   } catch (error) {
     await showAuthError(error);
   } finally {
     authOperation = false;
     setAuthBusy(false, loginButton);
+  }
+});
+
+createDoctorInviteButton.addEventListener("click", async () => {
+  if (
+    doctorInviteCode.value &&
+    !window.confirm(
+      "Generating a new batch will remove the current codes from this page. Have you copied them?",
+    )
+  ) {
+    return;
+  }
+  doctorInviteError.textContent = "";
+  doctorInviteMessage.textContent = "";
+  createDoctorInviteButton.disabled = true;
+  createDoctorInviteButton.textContent = "Generating...";
+  try {
+    const { data, error } = await supabase.rpc("admin_create_doctor_invites");
+    if (error) throw error;
+    if (
+      !Array.isArray(data) ||
+      data.length !== DOCTOR_INVITE_BATCH_SIZE ||
+      data.some((code) => typeof code !== "string" || !/^[A-F0-9]{36}$/.test(code))
+    ) {
+      throw new Error(
+        `Supabase did not return exactly ${DOCTOR_INVITE_BATCH_SIZE} valid invitation codes.`,
+      );
+    }
+    doctorInviteCode.value = data.join("\n");
+    doctorInviteCode.hidden = false;
+    copyDoctorInviteButton.hidden = false;
+    doctorInviteMessage.textContent =
+      `${data.length} one-time codes generated. Copy and share them securely now; ` +
+      "only hashes are stored in Supabase, and the codes cannot be retrieved after leaving this page.";
+  } catch (error) {
+    console.error("Could not create doctor invitation:", error);
+    doctorInviteError.textContent =
+      error instanceof Error ? error.message : "Could not create invitation code.";
+  } finally {
+    createDoctorInviteButton.disabled = false;
+    createDoctorInviteButton.textContent = "Generate 30 codes";
+  }
+});
+
+copyDoctorInviteButton.addEventListener("click", async () => {
+  doctorInviteError.textContent = "";
+  try {
+    await navigator.clipboard.writeText(doctorInviteCode.value);
+    doctorInviteMessage.textContent = `${DOCTOR_INVITE_BATCH_SIZE} invitation codes copied.`;
+  } catch (error) {
+    console.error("Could not copy doctor invitation:", error);
+    doctorInviteCode.focus();
+    doctorInviteCode.select();
+    doctorInviteMessage.textContent =
+      "Automatic copy is unavailable. The code is selected so you can copy it manually.";
   }
 });
 
@@ -543,36 +831,65 @@ signupForm.addEventListener("submit", async (event) => {
     return;
   }
   if (!signupCountry.value) {
-    authError.textContent = "Choose your country to receive matching patient referrals.";
+    authError.textContent = "Choose the country where you practice.";
+    return;
+  }
+  if (!signupSpecialty.value.trim()) {
+    authError.textContent = "Enter your specialty or area of practice.";
+    return;
+  }
+  if (!signupDescription.value.trim()) {
+    authError.textContent = "Describe your experience and the support you provide.";
     return;
   }
   authOperation = true;
   setAuthBusy(true, signupButton);
   try {
+    const userMetadata = {
+      name: signupName.value.trim(),
+      country_code: signupCountry.value,
+      specialty: signupSpecialty.value.trim(),
+      description: signupDescription.value.trim(),
+      account_type: "doctor",
+    };
     const { data, error } = await supabase.auth.signUp({
       email: signupEmail.value.trim(),
       password: signupPassword.value,
       options: {
-        data: {
-          name: signupName.value.trim(),
-          country_code: signupCountry.value,
-        },
+        data: userMetadata,
       },
     });
     if (error) throw error;
     if (!data.user) throw new Error("Supabase did not return the new user.");
     if (data.session && data.user) {
-      await finishDoctorSignIn(data.user);
+      await finishDoctorSignIn(data.user, signupPassword.value);
+      signupPassword.value = "";
     } else {
+      signupPassword.value = "";
       signupForm.hidden = true;
       loginForm.hidden = false;
       resendVerificationButton.hidden = false;
-      authSubtitle.textContent = "Verify your email to submit your doctor application.";
+      authSubtitle.textContent = "Verify your email to activate your doctor account.";
       authHint.textContent =
-        "Check your inbox and spam folder. If the email does not arrive, use the button below. After verifying, sign in here; an administrator must approve your application before you can access patient chats.";
+        "Check your inbox and spam folder. After verifying, sign in and set up secure chat to connect with patients. If the email does not arrive, use the button below.";
     }
   } catch (error) {
-    await showAuthError(error);
+    signupPassword.value = "";
+    if (
+      error instanceof Error &&
+      /confirmation email/i.test(error.message)
+    ) {
+      console.error("Doctor signup confirmation email could not be sent:", error);
+      signupForm.hidden = true;
+      loginForm.hidden = false;
+      resendVerificationButton.hidden = false;
+      authSubtitle.textContent = "Confirmation email could not be sent.";
+      authHint.textContent =
+        "Check Supabase Authentication > SMTP Settings. The default email service may only deliver to authorized team addresses. After SMTP is fixed, use Resend verification email below. If Supabase did not create the account, return to signup and try again.";
+      authError.textContent = error.message;
+    } else {
+      await showAuthError(error);
+    }
   } finally {
     authOperation = false;
     setAuthBusy(false, signupButton);
@@ -596,6 +913,173 @@ showLoginButton.addEventListener("click", () => {
   authError.textContent = "";
 });
 
+chatEncryptionUnlockForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!currentUser || !doctorRecord) return;
+  chatEncryptionError.textContent = "";
+  const password = chatEncryptionPassword.value;
+  const recoveryKey = chatEncryptionRecoveryInput.value
+    .replace(/\s+/g, "")
+    .toLowerCase();
+  try {
+    const encryption = await prepareDoctorEncryptionKey(
+      currentUser.id,
+      password,
+      recoveryKey,
+    );
+    chatEncryptionPassword.value = "";
+    if (encryption.state === "unlock") {
+      throw new Error(encryption.message);
+    }
+    if (encryption.state === "recovery") {
+      showDoctorRecoveryKey(encryption.keyPair);
+      return;
+    }
+    activateDoctorApp(currentUser, doctorRecord);
+  } catch (error) {
+    console.error("Could not unlock doctor chat encryption:", error);
+    chatEncryptionError.textContent =
+      error instanceof Error ? error.message : "Could not unlock secure chat.";
+  }
+});
+
+copyChatEncryptionRecoveryButton.addEventListener("click", async () => {
+  chatEncryptionError.textContent = "";
+  try {
+    await navigator.clipboard.writeText(chatEncryptionRecoveryKey.value);
+    showToast("Recovery key copied. Store it somewhere private.");
+  } catch (error) {
+    console.error("Could not copy the chat recovery key:", error);
+    chatEncryptionRecoveryKey.focus();
+    chatEncryptionRecoveryKey.select();
+    chatEncryptionError.textContent =
+      "Automatic copy is unavailable. The recovery key is selected so you can copy it manually.";
+  }
+});
+
+confirmChatEncryptionRecoveryButton.addEventListener("click", () => {
+  if (!currentUser || !doctorRecord || !doctorEncryptionKeyPair) return;
+  localStorage.setItem(doctorRecoverySavedKey(currentUser.id), "true");
+  activateDoctorApp(currentUser, doctorRecord);
+});
+
+editDoctorProfileButton.addEventListener("click", async () => {
+  doctorProfileError.textContent = "";
+  doctorPhotoFile.value = "";
+  doctorPhotoPreview.hidden = true;
+  if (doctorRecord?.photo_url) {
+    try {
+      const { data, error } = await supabase.storage
+        .from("profile-photos")
+        .createSignedUrl(doctorRecord.photo_url, 7 * 24 * 60 * 60);
+      if (error) throw error;
+      doctorPhotoPreview.src = data.signedUrl;
+      doctorPhotoPreview.hidden = false;
+    } catch (error) {
+      console.error("Could not load the doctor profile photo:", error);
+      doctorProfileError.textContent =
+        "Could not load the current photo. You can still choose a new one.";
+    }
+  }
+  doctorProfileDialog.hidden = false;
+});
+
+doctorPhotoFile.addEventListener("change", () => {
+  const file = doctorPhotoFile.files?.[0];
+  if (!file) return;
+  if (!["image/jpeg", "image/png", "image/webp", "image/heic"].includes(file.type)) {
+    doctorProfileError.textContent = "Choose a JPG, PNG, WebP, or HEIC image.";
+    doctorPhotoFile.value = "";
+    return;
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    doctorProfileError.textContent = "Profile photos must be 5 MB or smaller.";
+    doctorPhotoFile.value = "";
+    return;
+  }
+  doctorProfileError.textContent = "";
+  doctorPhotoPreview.src = URL.createObjectURL(file);
+  doctorPhotoPreview.hidden = false;
+});
+
+doctorProfileForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const file = doctorPhotoFile.files?.[0];
+  if (!file || !currentUser || !doctorRecord) {
+    doctorProfileError.textContent = "Choose a profile photo before saving.";
+    return;
+  }
+  doctorProfileError.textContent = "";
+  saveDoctorProfileButton.disabled = true;
+  saveDoctorProfileButton.textContent = "Saving...";
+  let uploadedPath = null;
+  const previousPath = doctorRecord.photo_url;
+  try {
+    const extension = {
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp",
+      "image/heic": "heic",
+    }[file.type];
+    if (!extension || file.size > 5 * 1024 * 1024) {
+      throw new Error("Choose a supported image no larger than 5 MB.");
+    }
+    uploadedPath = `${currentUser.id}/doctor-${Date.now()}.${extension}`;
+    const { error: uploadError } = await supabase.storage
+      .from("profile-photos")
+      .upload(uploadedPath, file, {
+        contentType: file.type,
+        upsert: false,
+      });
+    if (uploadError) throw uploadError;
+
+    const { data: signedPhoto, error: signedPhotoError } = await supabase.storage
+      .from("profile-photos")
+      .createSignedUrl(uploadedPath, 7 * 24 * 60 * 60);
+    if (signedPhotoError) throw signedPhotoError;
+
+    const { error: profileError } = await supabase
+      .from("doctors")
+      .update({ photo_url: uploadedPath })
+      .eq("id", currentUser.id);
+    if (profileError) throw profileError;
+
+    doctorRecord = { ...doctorRecord, photo_url: uploadedPath };
+    doctorPhotoPreview.src = signedPhoto.signedUrl;
+    doctorProfileDialog.hidden = true;
+    showToast("Professional profile photo saved.");
+
+    if (previousPath) {
+      const { error: cleanupError } = await supabase.storage
+        .from("profile-photos")
+        .remove([previousPath]);
+      if (cleanupError) {
+        console.error("Could not remove the previous doctor photo:", cleanupError);
+        showToast("Photo saved, but the previous file could not be removed.");
+      }
+    }
+  } catch (error) {
+    if (uploadedPath) {
+      const { error: cleanupError } = await supabase.storage
+        .from("profile-photos")
+        .remove([uploadedPath]);
+      if (cleanupError) {
+        console.error("Could not clean up an incomplete photo upload:", cleanupError);
+      }
+    }
+    console.error("Could not save doctor profile photo:", error);
+    doctorProfileError.textContent =
+      error instanceof Error ? error.message : "Could not save the profile photo.";
+  } finally {
+    saveDoctorProfileButton.disabled = false;
+    saveDoctorProfileButton.textContent = "Save photo";
+  }
+});
+
+closeDoctorProfileButton.addEventListener("click", () => {
+  doctorProfileDialog.hidden = true;
+});
+
 resendVerificationButton.addEventListener("click", async () => {
   const email = signupEmail.value.trim();
   if (!email || !supabase) {
@@ -608,8 +1092,9 @@ resendVerificationButton.addEventListener("click", async () => {
   try {
     const { error } = await supabase.auth.resend({ type: "signup", email });
     if (error) throw error;
+    authSubtitle.textContent = "Verification email requested.";
     authHint.textContent =
-      "A new verification email was requested. Check your inbox and spam folder.";
+      "Supabase accepted the resend request. Check your inbox and spam folder. If no email arrives, verify the SMTP settings.";
   } catch (error) {
     console.error("Could not resend doctor verification email:", error);
     authError.textContent =
@@ -631,6 +1116,8 @@ applicationSignOutButton.addEventListener("click", async () => {
 manageApplicationsButton.addEventListener("click", () => {
   adminApplicationsDialog.hidden = false;
   adminApplicationsError.textContent = "";
+  doctorInviteError.textContent = "";
+  doctorInviteMessage.textContent = "";
   void loadDoctorApplications().catch((error) => {
     console.error("Could not load doctor applications:", error);
     doctorApplications.replaceChildren();
@@ -696,11 +1183,15 @@ signOutButton.addEventListener("click", async () => {
   stopListeners();
   currentUser = null;
   doctorRecord = null;
+  doctorEncryptionKeyPair = null;
+  currentPeerPublicKey = null;
   currentConversationId = null;
   currentConversationData = null;
   conversations = [];
   messagesContainer.replaceChildren();
   conversationList.replaceChildren();
+  chatEncryptionDialog.hidden = true;
+  doctorProfileDialog.hidden = true;
   const { error } = await supabase.auth.signOut();
   if (error) {
     console.error("Doctor sign out failed:", error);
@@ -721,14 +1212,29 @@ searchInput.addEventListener("input", renderConversations);
 
 async function sendMessage() {
   const text = messageInput.value.trim();
-  if (!text || !currentUser || !currentConversationId || messageSending) return;
+  if (
+    !text ||
+    !currentUser ||
+    !currentConversationId ||
+    !currentPeerPublicKey ||
+    !doctorEncryptionKeyPair ||
+    messageSending
+  ) {
+    return;
+  }
   messageSending = true;
   sendButton.disabled = true;
   try {
     const now = new Date().toISOString();
+    const encryptedText = await encryptChatMessage(
+      text,
+      currentPeerPublicKey,
+      doctorEncryptionKeyPair,
+      getWebRandomBytes,
+    );
     const { error: conversationError } = await supabase
       .from("conversations")
-      .update({ last_message: text, updated_at: now })
+      .update({ last_message: "Encrypted message", updated_at: now })
       .eq("id", currentConversationId);
     if (conversationError) throw conversationError;
     const { error } = await supabase.from("messages").insert({
@@ -736,13 +1242,17 @@ async function sendMessage() {
       sender: "doctor",
       sender_id: currentUser.id,
       receiver_id: currentConversationData.userId,
-      text,
+      text: encryptedText,
     });
     if (error) throw error;
     messageInput.value = "";
   } catch (error) {
     console.error("Doctor message could not be sent:", error);
-    showToast(error instanceof Error ? error.message : "Message could not be sent.");
+    showToast(
+      error instanceof Error
+        ? error.message
+        : "Message could not be encrypted or sent.",
+    );
   } finally {
     messageSending = false;
     sendButton.disabled = !currentConversationId;
@@ -764,7 +1274,11 @@ if (supabase) {
       stopListeners();
       currentUser = null;
       doctorRecord = null;
+      doctorEncryptionKeyPair = null;
+      currentPeerPublicKey = null;
       manageApplicationsButton.hidden = true;
+      chatEncryptionDialog.hidden = true;
+      doctorProfileDialog.hidden = true;
       doctorApp.hidden = true;
       authGate.hidden = false;
       applicationStatusPanel.hidden = true;
@@ -773,7 +1287,7 @@ if (supabase) {
       signupForm.hidden = true;
       authSubtitle.textContent = "Sign in to manage your patient conversations.";
       authHint.textContent =
-        "Create an account with your verified email and country. An administrator must approve your application before you can access patient chats.";
+        "Create a doctor account with your verified email and country. Set up secure chat after signing in to connect with patients.";
       return;
     }
     setTimeout(() => {

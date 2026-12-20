@@ -11,12 +11,23 @@ running the app:
 
 1. Copy `.env.example` to `.env` and set `EXPO_PUBLIC_SUPABASE_URL` and
    `EXPO_PUBLIC_SUPABASE_ANON_KEY` from your Supabase project's API settings.
-2. Run the SQL migration at
+2. Run the base SQL migration at
    [`supabase/migrations/20261207000000_initial_schema.sql`](./supabase/migrations/20261207000000_initial_schema.sql)
    in the Supabase SQL Editor. This creates `public.profiles` and the other
-   required tables, policies, and Storage settings. Re-run it after schema
-   updates; it is written to be safe to apply more than once.
-3. Install dependencies and start Expo:
+   required tables, policies, and Storage settings.
+3. Run the invitation migration at
+   [`supabase/migrations/20261209000000_doctor_invitation_codes.sql`](./supabase/migrations/20261209000000_doctor_invitation_codes.sql)
+   in the SQL Editor, followed by the doctor registration migration at
+   [`supabase/migrations/20261209143400_doctor_registration_fields.sql`](./supabase/migrations/20261209143400_doctor_registration_fields.sql),
+   then run
+   [`supabase/migrations/20261209150000_encrypted_doctor_chat.sql`](./supabase/migrations/20261209150000_encrypted_doctor_chat.sql)
+   to enable encrypted chat, public-key storage, and doctor photos. Finally run
+   [`supabase/migrations/20261209160000_doctor_self_activation.sql`](./supabase/migrations/20261209160000_doctor_self_activation.sql)
+   to activate self-registered doctors without an admin account.
+   The batch-generation migration at
+   [`supabase/migrations/20261209140800_doctor_invite_batches.sql`](./supabase/migrations/20261209140800_doctor_invite_batches.sql)
+   is only needed for legacy admin invitation tools.
+4. Install dependencies and start Expo:
 
    ```bash
    npm install
@@ -27,15 +38,23 @@ Never use a Supabase `service_role` key in the app. Existing Firebase records
 and accounts are not automatically copied; see
 [`docs/doctor-support-setup.md`](./docs/doctor-support-setup.md) for doctor
 portal setup and migration notes.
+See [`docs/doctor-chat-encryption.md`](./docs/doctor-chat-encryption.md) for
+recovery-key handling and encryption limitations.
 
 Patients and doctors select a country using its ISO country code; patients are
 shown doctors registered for the same country. Journal entries are private to
 their owner. Profile photos are stored in the private `profile-photos` bucket
 and displayed using temporary signed URLs.
 
-Doctors can create an account without an invitation code. After verifying
-their email, their application stays pending until an administrator approves
-it in the doctor portal.
+Doctors sign up on the doctor website by selecting their country and entering
+their specialty and description. Their details are saved to Supabase and the
+account activates automatically after email confirmation. No admin account or
+approval is needed. This is self-registration,
+not independent verification of a doctor's qualifications. Configure
+custom SMTP in Supabase Authentication settings to send confirmation emails to
+addresses outside the project's authorized team. Never put SMTP credentials in
+the app or portal. See [`docs/doctor-invitations.md`](./docs/doctor-invitations.md)
+for details on the legacy optional invitation tools.
 
 ## Get started
 

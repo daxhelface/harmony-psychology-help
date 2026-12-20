@@ -25,6 +25,12 @@ function escapeHtmlAttribute(value) {
     .replace(/>/g, "&gt;");
 }
 
+function getCountryFlag(code) {
+  return String.fromCodePoint(
+    ...Array.from(code, (letter) => 0x1f1e6 + letter.charCodeAt(0) - 65),
+  );
+}
+
 async function build() {
   let envFile = {};
   try {
@@ -53,11 +59,12 @@ async function build() {
         .sort((left, right) => left[1].localeCompare(right[1]))
         .map(
           ([code, name]) =>
-            `<option value="${escapeHtmlAttribute(code)}">${escapeHtmlAttribute(name)}</option>`,
+            `<option value="${escapeHtmlAttribute(code)}">${getCountryFlag(code)} ${escapeHtmlAttribute(name)}</option>`,
         )
         .join("\n        "),
     );
   await fs.mkdir(path.join(output, "assets", "images"), { recursive: true });
+  await fs.mkdir(path.join(output, "utils"), { recursive: true });
   await Promise.all([
     fs.writeFile(path.join(output, "index.html"), portalHtml),
     fs.copyFile(
@@ -67,6 +74,10 @@ async function build() {
     fs.copyFile(
       path.join(root, "assets", "images", "icon.png"),
       path.join(output, "assets", "images", "icon.png"),
+    ),
+    fs.copyFile(
+      path.join(root, "utils", "chat-crypto.mjs"),
+      path.join(output, "utils", "chat-crypto.mjs"),
     ),
   ]);
   console.log("Doctor portal built in dist-doctor.");

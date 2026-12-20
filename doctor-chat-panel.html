@@ -193,6 +193,20 @@
       line-height: 1.5;
     }
 
+    .invite-code-list {
+      height: 240px;
+      padding: 12px;
+      resize: vertical;
+      font-family: monospace;
+      line-height: 1.5;
+    }
+
+    .doctor-description-input {
+      height: 112px;
+      padding: 12px;
+      resize: vertical;
+    }
+
     .admin-applications-card {
       max-height: min(86vh, 760px);
       overflow-y: auto;
@@ -1341,6 +1355,893 @@
         transition-duration: 0.01ms !important;
       }
     }
+
+    :root {
+      color-scheme: light;
+      --panel-bg: #ffffff;
+      --panel-raised: #f7f9fc;
+      --panel-border: #e2e8f0;
+      --text-main: #1e293b;
+      --text-muted: #64748b;
+      --accent: #147e6b;
+      --accent-deep: #0f6657;
+      --accent-blue: #536fbd;
+    }
+
+    body {
+      color: var(--text-main);
+      background: #ffffff;
+    }
+
+    .auth-screen,
+    .main {
+      background-color: #ffffff;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.94)),
+        url("./assets/images/icon.png");
+      background-position: center;
+      background-size: cover, min(74vmin, 620px);
+      background-repeat: no-repeat;
+    }
+
+    .auth-screen::before,
+    .auth-screen::after {
+      display: none;
+    }
+
+    .auth-card,
+    .application-card {
+      border-color: var(--panel-border);
+      background: rgba(255, 255, 255, 0.97);
+      box-shadow: 0 20px 60px rgba(30, 41, 59, 0.12);
+      backdrop-filter: blur(14px);
+    }
+
+    .auth-brand h1,
+    .application-card h2,
+    .application-record-name {
+      color: var(--text-main);
+    }
+
+    .auth-subtitle,
+    .auth-hint,
+    .application-description,
+    .application-record-meta {
+      color: var(--text-muted);
+    }
+
+    .auth-input,
+    .search,
+    .message-input {
+      border-color: var(--panel-border);
+      background: #ffffff;
+      color: var(--text-main);
+    }
+
+    .auth-input::placeholder,
+    .search input::placeholder,
+    .message-input::placeholder {
+      color: #8491a3;
+    }
+
+    .auth-input:focus,
+    .search:focus-within,
+    .message-input:focus {
+      border-color: rgba(20, 126, 107, 0.65);
+      box-shadow: 0 0 0 3px rgba(20, 126, 107, 0.12);
+    }
+
+    .primary-button {
+      background: linear-gradient(115deg, #178d77, #11715f);
+      color: #ffffff;
+      box-shadow: 0 6px 16px rgba(20, 126, 107, 0.16);
+    }
+
+    .secondary-button {
+      color: var(--accent-deep);
+    }
+
+    .secondary-button:hover {
+      border-color: var(--panel-border);
+      background: #f0f8f6;
+      color: var(--accent-deep);
+    }
+
+    .auth-error {
+      color: #b42318;
+    }
+
+    .application-record {
+      border-color: var(--panel-border);
+      background: #f8fafc;
+    }
+
+    .application-status {
+      border-color: #b7e6d9;
+      background: #ecfdf5;
+      color: #087354;
+    }
+
+    .application-status[data-status="rejected"] {
+      border-color: #fecaca;
+      background: #fef2f2;
+      color: #b42318;
+    }
+
+    .application-status[data-status="approved"] {
+      border-color: #c7d2fe;
+      background: #eef2ff;
+      color: #4338a8;
+    }
+
+    .sidebar {
+      border-color: var(--panel-border);
+      background: rgba(255, 255, 255, 0.97);
+    }
+
+    .sidebar-header,
+    .chat-header,
+    .composer,
+    .search-area {
+      border-color: var(--panel-border);
+      background: rgba(255, 255, 255, 0.96);
+    }
+
+    .brand,
+    .patient-title,
+    .patient-name {
+      color: var(--text-main);
+    }
+
+    .icon-button,
+    .composer-button {
+      color: #64748b;
+    }
+
+    .icon-button:hover,
+    .composer-button:hover {
+      background: #edf7f4;
+      color: var(--accent-deep);
+    }
+
+    .search input,
+    .message-input {
+      color: var(--text-main);
+    }
+
+    .conversation {
+      border-bottom-color: #edf1f5;
+    }
+
+    .conversation:hover {
+      background: #f5f8fc;
+    }
+
+    .conversation.active {
+      border-left-color: var(--accent);
+      background: linear-gradient(90deg, #eaf7f3, #f3f6fd);
+    }
+
+    .patient-status,
+    .conversation-time,
+    .last-message {
+      color: var(--text-muted);
+    }
+
+    .messages {
+      background-color: transparent;
+      background-image: none;
+    }
+
+    .message {
+      border-color: #e6ebf0;
+      box-shadow: 0 3px 12px rgba(30, 41, 59, 0.07);
+      color: var(--text-main);
+    }
+
+    .message.patient {
+      background: #f1f5f9;
+    }
+
+    .message.doctor {
+      background: #e4f6ef;
+    }
+
+    .time {
+      color: #64748b;
+      opacity: 1;
+    }
+
+    .checks,
+    .send-button,
+    .toast i {
+      color: var(--accent);
+    }
+
+    .new-message-divider {
+      border-color: var(--panel-border);
+      background: rgba(255, 255, 255, 0.94);
+      color: var(--accent-deep);
+      box-shadow: 0 2px 8px rgba(30, 41, 59, 0.08);
+    }
+
+    .empty {
+      color: var(--text-muted);
+    }
+
+    .empty i {
+      color: #a0aec0;
+    }
+
+    .empty-title {
+      color: var(--text-main);
+    }
+
+    .toast {
+      border-color: var(--panel-border);
+      background: #ffffff;
+      color: var(--text-main);
+      box-shadow: 0 8px 26px rgba(30, 41, 59, 0.14);
+    }
+
+    .chat-encryption-card,
+    .doctor-profile-card {
+      width: min(100%, 520px);
+    }
+
+    .encryption-recovery-code {
+      height: 110px;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      overflow-wrap: anywhere;
+      resize: none;
+    }
+
+    .doctor-profile-preview {
+      width: 112px;
+      height: 112px;
+      margin: 0 auto 8px;
+      border: 3px solid #e2e8f0;
+      border-radius: 50%;
+      object-fit: cover;
+    }
+
+    .legacy-message-note {
+      margin-top: 6px;
+      color: #8a5a00;
+      font-size: 10px;
+      font-weight: 600;
+    }
+
+    :root {
+      color-scheme: dark;
+      --workspace-bg: #0a1119;
+      --panel-bg: #101a25;
+      --panel-raised: #14212d;
+      --panel-border: #263745;
+      --text-main: #edf4f6;
+      --text-muted: #9aabb5;
+      --accent: #55d6b1;
+      --accent-deep: #2ab995;
+    }
+
+    body {
+      background: var(--workspace-bg);
+      color: var(--text-main);
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: minmax(230px, 270px) minmax(0, 1fr) 292px;
+      grid-template-rows: 70px minmax(0, 1fr);
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      min-height: 0;
+      overflow: hidden;
+      background: var(--workspace-bg);
+    }
+
+    .doctor-topbar {
+      grid-column: 1 / -1;
+      grid-row: 1;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      min-width: 0;
+      padding: 0 22px;
+      border-bottom: 1px solid var(--panel-border);
+      background: #0e1822;
+    }
+
+    .workspace-brand,
+    .doctor-menu,
+    .topbar-country,
+    .privacy-pill,
+    .header-tools {
+      display: flex;
+      align-items: center;
+    }
+
+    .workspace-brand {
+      flex: 0 0 248px;
+      gap: 11px;
+      min-width: 0;
+    }
+
+    .brand-logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      object-fit: cover;
+    }
+
+    .workspace-brand strong,
+    .doctor-menu b {
+      display: block;
+      overflow: hidden;
+      color: var(--text-main);
+      font-size: 13px;
+      font-weight: 700;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .workspace-brand small,
+    .doctor-menu small {
+      display: block;
+      margin-top: 3px;
+      color: var(--text-muted);
+      font-size: 11px;
+    }
+
+    .topbar-country {
+      gap: 8px;
+      max-width: 190px;
+      color: #d3dee3;
+      font-size: 12px;
+    }
+
+    .topbar-country i {
+      color: var(--accent);
+    }
+
+    .topbar-country span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .topbar-spacer {
+      flex: 1;
+    }
+
+    .privacy-pill,
+    .status-chip {
+      gap: 8px;
+      padding: 7px 10px;
+      border: 1px solid rgba(85, 214, 177, 0.23);
+      border-radius: 999px;
+      background: rgba(85, 214, 177, 0.08);
+      color: #a4ead6;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .privacy-pill .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px rgba(85, 214, 177, 0.65);
+    }
+
+    .doctor-menu {
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .doctor-avatar,
+    .patient-summary-avatar {
+      display: grid;
+      flex: 0 0 auto;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      border: 1px solid rgba(85, 214, 177, 0.3);
+      border-radius: 50%;
+      background: #1b3b3a;
+      color: #a4ead6;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .header-tools {
+      gap: 6px;
+    }
+
+    .sidebar,
+    .main,
+    .right-panel {
+      grid-row: 2;
+      height: auto;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .sidebar {
+      grid-column: 1;
+      display: flex;
+      width: auto;
+      min-width: 0;
+      flex-direction: column;
+      border-right: 1px solid var(--panel-border);
+      background: var(--panel-bg);
+    }
+
+    .sidebar-header,
+    .search-area,
+    .chat-header,
+    .composer {
+      border-color: var(--panel-border);
+      background: var(--panel-bg);
+    }
+
+    .sidebar-header {
+      min-height: 76px;
+      padding: 17px 18px 10px;
+    }
+
+    .sidebar-title h2 {
+      margin: 0;
+      color: var(--text-main);
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .sidebar-title small {
+      display: block;
+      margin-top: 5px;
+      color: var(--text-muted);
+      font-size: 11px;
+    }
+
+    .search-area {
+      padding: 8px 14px 14px;
+    }
+
+    .search {
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      background: #0c151e;
+      color: var(--text-muted);
+    }
+
+    .search input,
+    .message-input {
+      color: var(--text-main);
+    }
+
+    .search input::placeholder,
+    .message-input::placeholder {
+      color: #81939e;
+    }
+
+    .conversation-list {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      background: var(--panel-bg);
+    }
+
+    .conversation {
+      border-bottom: 1px solid rgba(38, 55, 69, 0.65);
+      color: var(--text-main);
+    }
+
+    .conversation:hover {
+      background: #172430;
+    }
+
+    .conversation.active {
+      border-left-color: var(--accent);
+      background: linear-gradient(90deg, rgba(85, 214, 177, 0.14), #14212d);
+    }
+
+    .avatar,
+    .header-avatar {
+      background: #1c3440;
+      color: #9de7d2;
+    }
+
+    .patient-title,
+    .patient-name,
+    .empty-title {
+      color: var(--text-main);
+    }
+
+    .patient-status,
+    .conversation-time,
+    .last-message,
+    .empty,
+    .empty-text {
+      color: var(--text-muted);
+    }
+
+    .main {
+      grid-column: 2;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--workspace-bg);
+    }
+
+    .chat-header {
+      flex: 0 0 72px;
+      padding: 0 22px;
+    }
+
+    .chat-secure-label {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 10px;
+      border: 1px solid var(--panel-border);
+      border-radius: 999px;
+      color: #a4ead6;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .messages {
+      flex: 1;
+      min-height: 0;
+      background-color: var(--workspace-bg);
+      background-image: radial-gradient(rgba(147, 168, 180, 0.11) 0.7px, transparent 0.7px);
+      background-size: 22px 22px;
+    }
+
+    .message {
+      border-color: #2a3a47;
+      background: #15212c;
+      box-shadow: 0 5px 16px rgba(0, 0, 0, 0.16);
+      color: var(--text-main);
+    }
+
+    .message.patient {
+      background: #15212c;
+    }
+
+    .message.doctor {
+      border-color: rgba(85, 214, 177, 0.18);
+      background: #12352f;
+    }
+
+    .time,
+    .checks {
+      color: #a1b3bc;
+    }
+
+    .composer {
+      gap: 10px;
+      padding: 12px 18px;
+    }
+
+    .message-input {
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      background: #0c151e;
+    }
+
+    .composer-button,
+    .icon-button {
+      color: #a5b4bc;
+    }
+
+    .composer-button:hover,
+    .icon-button:hover {
+      background: #20313d;
+      color: var(--accent);
+    }
+
+    .send-button,
+    .checks,
+    .toast i {
+      color: var(--accent);
+    }
+
+    .right-panel {
+      grid-column: 3;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 18px 16px;
+      overflow-y: auto;
+      border-left: 1px solid var(--panel-border);
+      background: #0e1822;
+    }
+
+    .panel-card,
+    .privacy-card {
+      padding: 16px;
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      background: var(--panel-bg);
+    }
+
+    .panel-card h3 {
+      margin: 0 0 16px;
+      color: #dfe9ed;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .patient-summary-card {
+      display: flex;
+      align-items: center;
+      flex-direction: column;
+      text-align: center;
+    }
+
+    .patient-summary-card h3 {
+      align-self: stretch;
+      text-align: left;
+    }
+
+    .patient-summary-avatar {
+      width: 58px;
+      height: 58px;
+      margin: 2px 0 12px;
+      font-size: 18px;
+    }
+
+    .patient-summary-card > strong {
+      max-width: 100%;
+      overflow: hidden;
+      color: var(--text-main);
+      font-size: 13px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .patient-summary-card > small {
+      margin: 5px 0 12px;
+      color: var(--text-muted);
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    .patient-summary-card .status-chip {
+      padding: 6px 9px;
+      font-size: 10px;
+    }
+
+    .privacy-card .lock {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      margin-bottom: 12px;
+      border-radius: 10px;
+      background: rgba(85, 214, 177, 0.1);
+      color: var(--accent);
+    }
+
+    .privacy-card b {
+      display: block;
+      color: var(--text-main);
+      font-size: 12px;
+    }
+
+    .privacy-card p,
+    .doctor-summary-card p {
+      margin: 8px 0 0;
+      color: var(--text-muted);
+      font-size: 11px;
+      line-height: 1.6;
+    }
+
+    .doctor-summary-card .tool-row {
+      display: flex;
+      gap: 9px;
+      align-items: flex-start;
+      margin-top: 12px;
+      color: #d7e2e6;
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    .doctor-summary-card .tool-row i {
+      margin-top: 2px;
+      color: var(--accent);
+    }
+
+    .toast {
+      border-color: var(--panel-border);
+      background: #16232e;
+      color: var(--text-main);
+      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.3);
+    }
+
+    .auth-screen {
+      background:
+        radial-gradient(circle at 15% 15%, rgba(85, 214, 177, 0.11), transparent 34%),
+        radial-gradient(circle at 85% 85%, rgba(100, 134, 220, 0.12), transparent 36%),
+        #0a1119;
+      color: var(--text-main);
+    }
+
+    .auth-card,
+    .application-card {
+      border: 1px solid var(--panel-border);
+      background: #111c27;
+      color: var(--text-main);
+      box-shadow: 0 22px 70px rgba(0, 0, 0, 0.32);
+    }
+
+    .auth-card h1,
+    .auth-card h2,
+    .application-card h2,
+    .application-card h3 {
+      color: var(--text-main);
+    }
+
+    .application-description,
+    .auth-hint {
+      color: var(--text-muted);
+    }
+
+    .auth-input,
+    .search input,
+    .message-input {
+      border-color: var(--panel-border);
+      background-color: #0c151e;
+      color: var(--text-main);
+    }
+
+    .auth-input::placeholder {
+      color: #81939e;
+    }
+
+    .secondary-button {
+      border-color: var(--panel-border);
+      background: #172430;
+      color: #dbe6ea;
+    }
+
+    .secondary-button:hover {
+      background: #20313d;
+    }
+
+    .application-record {
+      border-color: var(--panel-border);
+      background: #14212d;
+    }
+
+    .application-overlay {
+      background: rgba(2, 7, 12, 0.78);
+      backdrop-filter: blur(8px);
+    }
+
+    .doctor-profile-preview {
+      border-color: var(--panel-border);
+    }
+
+    @media (max-width: 1080px) {
+      .app {
+        grid-template-columns: minmax(220px, 265px) minmax(0, 1fr);
+      }
+
+      .right-panel {
+        display: none;
+      }
+    }
+
+    @media (max-width: 760px) {
+      .app {
+        grid-template-columns: 76px minmax(0, 1fr);
+        grid-template-rows: 62px minmax(0, 1fr);
+      }
+
+      .doctor-topbar {
+        gap: 12px;
+        padding: 0 12px;
+      }
+
+      .workspace-brand {
+        flex: 0 0 auto;
+        gap: 8px;
+      }
+
+      .brand-logo {
+        width: 34px;
+        height: 34px;
+      }
+
+      .topbar-country,
+      .privacy-pill,
+      .doctor-menu > div:not(.doctor-avatar) {
+        display: none;
+      }
+
+      .doctor-avatar {
+        width: 32px;
+        height: 32px;
+      }
+
+      .header-tools {
+        gap: 2px;
+      }
+
+      .header-tools .icon-button {
+        width: 34px;
+        height: 34px;
+      }
+
+      .sidebar-header {
+        min-height: 62px;
+        justify-content: center;
+        padding: 8px;
+      }
+
+      .sidebar-title h2,
+      .sidebar-title small,
+      .search-area,
+      .conversation-content {
+        display: none;
+      }
+
+      .conversation {
+        justify-content: center;
+        padding: 12px 4px;
+      }
+
+      .chat-header {
+        padding: 0 12px;
+      }
+
+      .chat-secure-label {
+        padding: 7px;
+      }
+
+      .chat-secure-label span {
+        display: none;
+      }
+
+      .messages {
+        padding: 16px 10px;
+      }
+
+      .composer {
+        gap: 8px;
+        padding: 10px;
+      }
+    }
+
+    @media (max-width: 430px) {
+      .workspace-brand strong {
+        font-size: 12px;
+      }
+
+      .workspace-brand small {
+        font-size: 10px;
+      }
+
+      .header-avatar {
+        width: 34px;
+        height: 34px;
+      }
+
+      .patient-title {
+        font-size: 13px;
+      }
+
+      .patient-status {
+        font-size: 10px;
+      }
+    }
   </style>
 </head>
 
@@ -1367,8 +2268,11 @@
         <option value="">Select your country</option>
         __COUNTRY_OPTIONS__
       </select>
+      <input id="signupSpecialty" class="auth-input" type="text" placeholder="Specialty / area of practice" maxlength="120" required />
+      <textarea id="signupDescription" class="auth-input doctor-description-input" placeholder="Describe your experience and what support you provide" maxlength="1200" required></textarea>
       <input id="signupEmail" class="auth-input" type="email" placeholder="Email address" autocomplete="email" required />
       <input id="signupPassword" class="auth-input" type="password" placeholder="Password (at least 8 characters)" autocomplete="new-password" minlength="8" required />
+      <p class="application-description">After verifying your email, sign in and set up secure chat to connect with patients. Accounts activate automatically; this portal does not independently verify professional qualifications.</p>
       <button id="signupButton" class="primary-button" type="submit">Create doctor account</button>
       <button id="showLoginButton" class="secondary-button" type="button">Back to sign in</button>
     </form>
@@ -1390,12 +2294,23 @@
     <div class="admin-applications-heading">
       <div>
         <h2 id="adminApplicationsTitle">Doctor applications</h2>
-        <p class="application-description">Review the doctor's verified email, name, and country before approving portal access.</p>
+        <p class="application-description">Review existing doctor accounts and their profile details.</p>
       </div>
       <button id="closeAdminApplicationsButton" class="icon-button" type="button" aria-label="Close doctor applications">
         <i class="fa-solid fa-xmark"></i>
       </button>
     </div>
+    <section aria-labelledby="doctorInviteTitle">
+      <h3 id="doctorInviteTitle">Invite a doctor</h3>
+      <p class="application-description">Generate legacy one-time invitation codes. Standard doctor signup does not require a code or administrator approval.</p>
+      <div class="application-actions">
+        <button id="createDoctorInviteButton" class="secondary-button" type="button">Generate 30 codes</button>
+        <button id="copyDoctorInviteButton" class="secondary-button" type="button" hidden>Copy all codes</button>
+      </div>
+      <textarea id="doctorInviteCode" class="auth-input invite-code-list" readonly aria-label="One-time doctor invitation codes" hidden></textarea>
+      <p id="doctorInviteMessage" class="application-description" role="status" aria-live="polite"></p>
+      <p id="doctorInviteError" class="auth-error" role="alert"></p>
+    </section>
     <div class="application-actions">
       <button id="refreshApplicationsButton" class="primary-button" type="button">Refresh list</button>
     </div>
@@ -1404,162 +2319,168 @@
   </div>
 </section>
 
+<section id="chatEncryptionDialog" class="application-overlay" role="dialog" aria-modal="true" aria-labelledby="chatEncryptionTitle" hidden>
+  <div class="application-card chat-encryption-card">
+    <h2 id="chatEncryptionTitle">Secure chat encryption</h2>
+    <section id="chatEncryptionRecoveryPanel" hidden>
+      <p class="application-description">Save this recovery key somewhere private. It is shown only on this device and is required to read your old chats if you change browser or lose this device. Sikio-Chart cannot restore it.</p>
+      <textarea id="chatEncryptionRecoveryKey" class="auth-input encryption-recovery-code" readonly aria-label="Chat encryption recovery key"></textarea>
+      <div class="application-actions">
+        <button id="copyChatEncryptionRecoveryButton" class="secondary-button" type="button">Copy recovery key</button>
+        <button id="confirmChatEncryptionRecoveryButton" class="primary-button" type="button">I saved my recovery key</button>
+      </div>
+    </section>
+    <form id="chatEncryptionUnlockForm" class="auth-form" hidden>
+      <p id="chatEncryptionUnlockMessage" class="application-description">Unlock your end-to-end encryption key to read and send messages.</p>
+      <input id="chatEncryptionPassword" class="auth-input" type="password" placeholder="Doctor account password" autocomplete="current-password" minlength="8" required />
+      <textarea id="chatEncryptionRecoveryInput" class="auth-input doctor-description-input" placeholder="Recovery key (only needed on a new browser)"></textarea>
+      <button id="unlockChatEncryptionButton" class="primary-button" type="submit">Unlock secure chat</button>
+    </form>
+    <p id="chatEncryptionError" class="auth-error" role="alert"></p>
+  </div>
+</section>
+
+<section id="doctorProfileDialog" class="application-overlay" role="dialog" aria-modal="true" aria-labelledby="doctorProfileTitle" hidden>
+  <div class="application-card doctor-profile-card">
+    <h2 id="doctorProfileTitle">Professional profile</h2>
+    <p class="application-description">Add a clear professional photo. Patients in your country can see it when choosing a doctor.</p>
+    <img id="doctorPhotoPreview" class="doctor-profile-preview" alt="Doctor profile preview" hidden />
+    <form id="doctorProfileForm" class="auth-form">
+      <input id="doctorPhotoFile" class="auth-input" type="file" accept="image/jpeg,image/png,image/webp,image/heic" aria-label="Choose a professional photo" />
+      <div class="application-actions">
+        <button id="saveDoctorProfileButton" class="primary-button" type="submit">Save photo</button>
+        <button id="closeDoctorProfileButton" class="secondary-button" type="button">Close</button>
+      </div>
+    </form>
+    <p id="doctorProfileError" class="auth-error" role="alert"></p>
+  </div>
+</section>
+
 <div id="doctorApp" class="app" hidden>
+
+  <header class="doctor-topbar">
+    <div class="workspace-brand">
+      <img class="brand-logo" src="./assets/images/icon.png" alt="" />
+      <div>
+        <strong>Sikio-Chart</strong>
+        <small>Doctor Support</small>
+      </div>
+    </div>
+    <div class="topbar-country">
+      <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+      <span id="doctorCountryValue">Your country</span>
+    </div>
+    <div class="topbar-spacer"></div>
+    <div class="privacy-pill"><span class="dot"></span> Private consultation</div>
+    <div class="doctor-menu">
+      <div id="doctorAvatar" class="doctor-avatar" aria-hidden="true">D</div>
+      <div>
+        <b id="doctorWorkspaceName">Doctor workspace</b>
+        <small>Secure workspace</small>
+      </div>
+    </div>
+    <div class="header-tools">
+      <button id="editDoctorProfileButton" class="icon-button" title="Update professional profile" aria-label="Update professional profile">
+        <i class="fa-solid fa-user-pen"></i>
+      </button>
+      <button id="manageApplicationsButton" class="icon-button" title="Review doctor applications" aria-label="Review doctor applications" hidden>
+        <i class="fa-solid fa-user-check"></i>
+      </button>
+      <button id="signOutButton" class="icon-button" title="Sign out" aria-label="Sign out">
+        <i class="fa-solid fa-right-from-bracket"></i>
+      </button>
+    </div>
+  </header>
 
   <!-- SIDEBAR -->
   <aside class="sidebar">
 
     <div class="sidebar-header">
-
-      <div class="brand">
-
-        <img class="brand-logo" src="./assets/images/icon.png" alt="Sikio-Chart" />
-        <span>Sikio-Chart Doctor Support</span>
-
+      <div class="sidebar-title">
+        <h2>Consultations</h2>
+        <small id="conversationCount">0 conversations</small>
       </div>
-
-      <div class="header-tools">
-        <button id="manageApplicationsButton" class="icon-button" title="Review doctor applications" aria-label="Review doctor applications" hidden>
-          <i class="fa-solid fa-user-check"></i>
-        </button>
-        <button id="signOutButton" class="icon-button" title="Sign out" aria-label="Sign out">
-          <i class="fa-solid fa-right-from-bracket"></i>
-        </button>
-      </div>
-
     </div>
 
-
     <div class="search-area">
-
       <div class="search">
-
         <i class="fa-solid fa-magnifying-glass"></i>
-
         <input
           id="searchInput"
           type="text"
-          placeholder="Search patients..."
+          placeholder="Search consultations..."
           autocomplete="off"
         />
-
       </div>
-
     </div>
 
-
-    <div
-      id="conversationList"
-      class="conversation-list"
-    ></div>
-
+    <div id="conversationList" class="conversation-list"></div>
   </aside>
-
 
   <!-- MAIN -->
   <main class="main">
-
     <header class="chat-header">
-
       <div class="header-avatar">
         <i class="fa-solid fa-user"></i>
       </div>
-
       <div class="patient-info">
-
-        <div
-          id="patientTitle"
-          class="patient-title"
-        >
-          Select a patient
-        </div>
-
-        <div
-          id="patientStatus"
-          class="patient-status"
-        >
+        <div id="patientTitle" class="patient-title">Select a patient</div>
+        <div id="patientStatus" class="patient-status">
           Sign in to load conversations
         </div>
-
       </div>
-
-      <div class="header-actions">
-
-        <button class="icon-button">
-          <i class="fa-solid fa-video"></i>
-        </button>
-
-        <button class="icon-button">
-          <i class="fa-solid fa-phone"></i>
-        </button>
-
-        <button class="icon-button">
-          <i class="fa-solid fa-ellipsis-vertical"></i>
-        </button>
-
+      <div class="chat-secure-label">
+        <i class="fa-solid fa-lock" aria-hidden="true"></i>
+        <span>Encrypted</span>
       </div>
-
     </header>
 
-
-    <!-- MESSAGES -->
-    <section
-      id="messages"
-      class="messages"
-    >
-
+    <section id="messages" class="messages" aria-live="polite">
       <div class="empty">
-
         <div>
-
           <i class="fa-regular fa-comments"></i>
-
-          <div class="empty-title">
-            Doctor Chat
-          </div>
-
-          <div class="empty-text">
-            Select a patient to view messages.
-          </div>
-
+          <div class="empty-title">Doctor Chat</div>
+          <div class="empty-text">Select a patient to view messages.</div>
         </div>
-
       </div>
-
     </section>
 
-
-    <!-- COMPOSER -->
     <footer class="composer">
-
-      <button class="composer-button">
-        <i class="fa-regular fa-face-smile"></i>
-      </button>
-
-      <button class="composer-button">
-        <i class="fa-solid fa-paperclip"></i>
-      </button>
-
       <input
         id="messageInput"
         class="message-input"
         type="text"
-        placeholder="Type a message..."
+        placeholder="Write a secure message..."
         autocomplete="off"
+        maxlength="5000"
         disabled
       />
-
-      <button
-        id="sendButton"
-        class="composer-button send-button"
-        disabled
-      >
+      <button id="sendButton" class="composer-button send-button" aria-label="Send encrypted message" disabled>
         <i class="fa-solid fa-paper-plane"></i>
       </button>
-
     </footer>
-
   </main>
+
+  <aside class="right-panel" aria-label="Consultation details">
+    <section class="panel-card patient-summary-card">
+      <h3>Current consultation</h3>
+      <div class="patient-summary-avatar"><i class="fa-solid fa-user" aria-hidden="true"></i></div>
+      <strong id="selectedPatientName">No patient selected</strong>
+      <small id="selectedPatientCountry">Choose a consultation to see its details.</small>
+      <div id="selectedPatientStatus" class="status-chip">Waiting for selection</div>
+    </section>
+    <section class="privacy-card">
+      <i class="fa-solid fa-lock lock" aria-hidden="true"></i>
+      <b>End-to-end encrypted</b>
+      <p>Message contents are encrypted before they reach Supabase. Keep your recovery key private; delivery and account metadata are still stored.</p>
+    </section>
+    <section class="panel-card doctor-summary-card">
+      <h3>Your practice</h3>
+      <div class="tool-row"><i class="fa-solid fa-stethoscope" aria-hidden="true"></i><span id="doctorSpecialtyValue">Support Doctor</span></div>
+      <div class="tool-row"><i class="fa-solid fa-location-dot" aria-hidden="true"></i><span id="doctorCountrySummary">Country not set</span></div>
+      <p id="doctorDescriptionValue">No practice description on file.</p>
+    </section>
+  </aside>
 
 </div>
 
@@ -1577,6 +2498,13 @@
 </div>
 
 
+<script type="importmap">
+  {
+    "imports": {
+      "tweetnacl": "https://cdn.jsdelivr.net/npm/tweetnacl@1.0.3/+esm"
+    }
+  }
+</script>
 <script type="module" src="./doctor-portal.js"></script>
 </body>
 </html>

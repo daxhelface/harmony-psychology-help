@@ -217,7 +217,6 @@ drop function if exists public.create_doctor_invite(text);
 drop function if exists public.redeem_doctor_invite(text, text, text);
 drop function if exists public.redeem_doctor_invite(text, text, text, text);
 drop function if exists public.admin_list_doctor_invites();
-drop table if exists public.doctor_invites;
 
 create or replace function public.submit_doctor_application(
   applicant_name text,
@@ -228,46 +227,9 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
-declare
-  auth_email text;
-  verified_at timestamptz;
-  normalized_name text := trim(applicant_name);
-  normalized_country_code text := upper(trim(applicant_country_code));
 begin
-  if auth.uid() is null then
-    raise exception 'Sign in before submitting a doctor application'
-      using errcode = '28000';
-  end if;
-  select lower(u.email), u.email_confirmed_at
-    into auth_email, verified_at
-    from auth.users u
-    where u.id = auth.uid();
-  if verified_at is null then
-    raise exception 'Verify your email address before applying'
-      using errcode = '42501';
-  end if;
-  if normalized_name is null or normalized_name = ''
-    or char_length(normalized_name) > 120 then
-    raise exception 'Enter a valid name' using errcode = '22023';
-  end if;
-  if normalized_country_code is null or normalized_country_code !~ '^[A-Z]{2}$' then
-    raise exception 'Choose a valid country' using errcode = '22023';
-  end if;
-
-  insert into public.doctors (
-    id, email, display_name, specialty, country_code, application_status, active, is_admin
-  )
-  values (
-    auth.uid(),
-    auth_email,
-    normalized_name,
-    'Support Doctor',
-    normalized_country_code,
-    'pending',
-    false,
-    false
-  )
-  on conflict (id) do nothing;
+  raise exception 'Doctor applications require an invitation code. Create your account through the doctor portal.'
+    using errcode = '42501';
 end;
 $$;
 
@@ -299,6 +261,7 @@ begin
     d.application_status,
     d.created_at
   from public.doctors d
+  join auth.users u on u.id = d.id and u.email_confirmed_at is not null
   where not d.is_admin
   order by d.created_at desc;
 end;
@@ -323,13 +286,18 @@ begin
       using errcode = '42501';
   end if;
 
-  update public.doctors
+  update public.doctors as d
   set active = should_approve,
       application_status = case when should_approve then 'approved' else 'rejected' end,
       updated_at = now()
-  where id = target_doctor_id
-    and not is_admin
-    and application_status = 'pending';
+  where d.id = target_doctor_id
+    and not d.is_admin
+    and d.application_status = 'pending'
+    and exists (
+      select 1
+      from auth.users u
+      where u.id = d.id and u.email_confirmed_at is not null
+    );
 
   if not found then
     raise exception 'No pending doctor application was found'
@@ -338,10 +306,9 @@ begin
 end;
 $$;
 
-revoke all on function public.submit_doctor_application(text, text) from public, anon;
+revoke all on function public.submit_doctor_application(text, text) from public, anon, authenticated;
 revoke all on function public.admin_list_doctor_applications() from public, anon;
 revoke all on function public.admin_review_doctor_application(uuid, boolean) from public, anon;
-grant execute on function public.submit_doctor_application(text, text) to authenticated;
 grant execute on function public.admin_list_doctor_applications() to authenticated;
 grant execute on function public.admin_review_doctor_application(uuid, boolean) to authenticated;
 
@@ -353,7 +320,6 @@ alter table public.advice_notes enable row level security;
 alter table public.journal_entries enable row level security;
 
 grant select, insert, update on public.profiles to authenticated;
-grant select on public.doctors to authenticated;
 grant select, insert, update on public.conversations to authenticated;
 grant select, insert, update on public.messages to authenticated;
 grant select, insert, update, delete on public.advice_notes to authenticated;

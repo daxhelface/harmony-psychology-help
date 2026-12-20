@@ -2,14 +2,18 @@ import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useEffect, useRef, useState } from "react";
 import {
     Alert,
+    Image,
     KeyboardAvoidingView,
+    Modal,
     Platform,
     ScrollView,
     StyleSheet,
+    Text,
     TextInput,
     TouchableOpacity,
     View,
 } from "react-native";
+import * as Clipboard from "expo-clipboard";
 
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
@@ -17,6 +21,20 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useAppTheme } from "@/contexts/ThemeContext";
 import { getSupabaseClient } from "@/supabaseClient";
 import { getCountryName } from "@/constants/countries";
+import {
+  chatKeyPairFromPrivateKey,
+  decryptChatMessage,
+  encryptChatMessage,
+  generateChatKeyPair,
+  isEncryptedChatMessage,
+} from "@/utils/chat-crypto.mjs";
+import {
+  getChatPrivateKey,
+  getChatRandomBytes,
+  isChatRecoveryKeySaved,
+  markChatRecoveryKeySaved,
+  storeChatPrivateKey,
+} from "@/utils/chat-key-store";
 
 type Message = {
   id: string;
@@ -27,13 +45,17 @@ type Message = {
   read: boolean;
   readAt?: string;
   isDelivered?: boolean;
+  isEncrypted: boolean;
+  encryptionError?: boolean;
 };
 
 type Doctor = {
   id: string;
   name: string;
-  email: string;
-  specialty?: string;
+  description: string;
+  photoUrl: string | null;
+  publicKey: string;
+  specialty: string;
   countryCode: string;
 };
 
@@ -47,13 +69,116 @@ export default function ChatScreen() {
   const scrollViewRef = useRef<ScrollView>(null);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [selectedDoctorId, setSelectedDoctorId] = useState("");
+  const [encryptionKey, setEncryptionKey] = useState<{
+    publicKey: string;
+    privateKey: string;
+  } | null>(null);
+  const [keySetupLoading, setKeySetupLoading] = useState(true);
+  const [keyDialog, setKeyDialog] = useState<"recovery" | "restore" | null>(null);
+  const [recoveryKey, setRecoveryKey] = useState("");
+  const [recoveryInput, setRecoveryInput] = useState("");
+  const [encryptionError, setEncryptionError] = useState("");
+  const [restoringKey, setRestoringKey] = useState(false);
   const selectedDoctor =
     doctors.find((doctor) => doctor.id === selectedDoctorId) ?? null;
 
   useEffect(() => {
     if (!user) {
+      setEncryptionKey(null);
+      setKeyDialog(null);
+      setKeySetupLoading(false);
+      setDoctors([]);
+      setSelectedDoctorId("");
+      setMessages([]);
       return;
     }
+
+    let active = true;
+    setEncryptionKey(null);
+    setKeySetupLoading(true);
+    setKeyDialog(null);
+    setEncryptionError("");
+    setMessages([]);
+    setSelectedDoctorId("");
+    const initializeEncryptionKey = async () => {
+      try {
+        const supabase = getSupabaseClient();
+        const { data: keyRecord, error: keyError } = await supabase
+          .from("chat_public_keys")
+          .select("public_key")
+          .eq("user_id", user.id)
+          .maybeSingle();
+        if (keyError) throw keyError;
+
+        const storedPrivateKey = await getChatPrivateKey(user.id);
+        if (!storedPrivateKey && keyRecord) {
+          if (active) {
+            setKeyDialog("restore");
+            setKeySetupLoading(false);
+          }
+          return;
+        }
+
+        const keyPair = storedPrivateKey
+          ? chatKeyPairFromPrivateKey(storedPrivateKey)
+          : await generateChatKeyPair(getChatRandomBytes);
+        if (keyRecord && keyRecord.public_key !== keyPair.publicKey) {
+          throw new Error(
+            "The saved device key does not match your account. Restore the recovery key.",
+          );
+        }
+
+        if (!storedPrivateKey) {
+          await storeChatPrivateKey(user.id, keyPair.privateKey);
+        }
+        if (!keyRecord) {
+          const { error: saveKeyError } = await supabase
+            .from("chat_public_keys")
+            .upsert(
+              { user_id: user.id, public_key: keyPair.publicKey },
+              { onConflict: "user_id" },
+            );
+          if (saveKeyError) throw saveKeyError;
+        }
+
+        if (!active) return;
+        setEncryptionKey(keyPair);
+        const recoverySaved = await isChatRecoveryKeySaved(user.id);
+        if (!recoverySaved) {
+          setRecoveryKey(keyPair.privateKey);
+          setKeyDialog("recovery");
+        }
+        setKeySetupLoading(false);
+      } catch (error) {
+        console.error("Could not initialize end-to-end chat encryption:", error);
+        if (!active) return;
+        const message =
+          error instanceof Error
+            ? error.message
+            : "Secure chat could not be initialized.";
+        if (message.includes("saved device key does not match")) {
+          setEncryptionError(message);
+          setKeyDialog("restore");
+          setKeySetupLoading(false);
+          return;
+        }
+        setEncryptionError(message);
+        setKeySetupLoading(false);
+        Alert.alert(
+          "Secure chat unavailable",
+          error instanceof Error ? error.message : "Please try again later.",
+        );
+      }
+    };
+    void initializeEncryptionKey();
+
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
 
     const supabase = getSupabaseClient();
     const countryCode = profile?.countryCode;
@@ -62,37 +187,68 @@ export default function ChatScreen() {
       if (!countryCode) {
         setDoctors([]);
         setSelectedDoctorId("");
-        setMessages([]);
         setLoadingMessages(false);
         return;
       }
-      setLoadingMessages(true);
+
       const { data, error } = await supabase
         .from("doctors")
-        .select("id, email, display_name, specialty, country_code")
+        .select("id, display_name, specialty, description, country_code, photo_url")
         .eq("active", true)
         .eq("country_code", countryCode)
         .order("display_name", { ascending: true });
       if (error) throw error;
-      if (!active) return;
-      const activeDoctors: Doctor[] = (data ?? []).map((doctor) => ({
-        id: doctor.id,
-        name: doctor.display_name || "Doctor",
-        email: doctor.email || "",
-        specialty: doctor.specialty || "",
-        countryCode: doctor.country_code,
-      }));
-        setDoctors(activeDoctors);
-        if (activeDoctors.length === 0) {
-          setMessages([]);
-          setLoadingMessages(false);
+      const rows = data ?? [];
+      const doctorIds = rows.map((doctor) => doctor.id);
+      const publicKeysByUserId = new Map<string, string>();
+      if (doctorIds.length) {
+        const { data: keys, error: keysError } = await supabase
+          .from("chat_public_keys")
+          .select("user_id, public_key")
+          .in("user_id", doctorIds);
+        if (keysError) throw keysError;
+        for (const key of keys ?? []) {
+          publicKeysByUserId.set(key.user_id, key.public_key);
         }
-        setSelectedDoctorId((current) =>
-          activeDoctors.some((doctor) => doctor.id === current)
-            ? current
-            : activeDoctors[0]?.id ?? "",
-        );
+      }
+
+      const availableDoctors: Doctor[] = [];
+      for (const doctor of rows) {
+        const publicKey = publicKeysByUserId.get(doctor.id);
+        if (!publicKey) continue;
+
+        let photoUrl: string | null = null;
+        if (doctor.photo_url) {
+          const { data: signedPhoto, error: photoError } = await supabase.storage
+            .from("profile-photos")
+            .createSignedUrl(doctor.photo_url, 7 * 24 * 60 * 60);
+          if (photoError) {
+            console.error("Could not load a doctor profile photo:", photoError);
+          } else {
+            photoUrl = signedPhoto.signedUrl;
+          }
+        }
+        availableDoctors.push({
+          id: doctor.id,
+          name: doctor.display_name || "Doctor",
+          description: doctor.description || "",
+          photoUrl,
+          publicKey,
+          specialty: doctor.specialty || "Support Doctor",
+          countryCode: doctor.country_code,
+        });
+      }
+
+      if (!active) return;
+      setDoctors(availableDoctors);
+      setSelectedDoctorId((current) =>
+        availableDoctors.some((doctor) => doctor.id === current)
+          ? current
+          : availableDoctors[0]?.id ?? "",
+      );
+      if (availableDoctors.length === 0) setLoadingMessages(false);
     };
+
     void loadDoctors().catch((error: unknown) => {
       console.error("Failed to load available doctors:", error);
       if (!active) return;
@@ -105,18 +261,20 @@ export default function ChatScreen() {
         error instanceof Error ? error.message : "Please try again later.",
       );
     });
+
     const channel = supabase
       .channel(`active-doctors-${user.id}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "doctors" },
+        { event: "*", schema: "public", table: "chat_public_keys" },
         () => {
           void loadDoctors().catch((error: unknown) =>
-            console.error("Failed to refresh available doctors:", error),
+            console.error("Failed to refresh secure doctors:", error),
           );
         },
       )
       .subscribe();
+
     return () => {
       active = false;
       void supabase.removeChannel(channel);
@@ -132,8 +290,64 @@ export default function ChatScreen() {
     }
   }, [messages]);
 
+  const handleCopyRecoveryKey = async () => {
+    try {
+      await Clipboard.setStringAsync(recoveryKey);
+      Alert.alert("Copied", "Store this recovery key somewhere private.");
+    } catch (error) {
+      console.error("Could not copy the chat recovery key:", error);
+      Alert.alert("Copy failed", "Select and copy the recovery key manually.");
+    }
+  };
+
+  const confirmRecoveryKeySaved = async () => {
+    if (!user) return;
+    try {
+      await markChatRecoveryKeySaved(user.id);
+      setKeyDialog(null);
+      setRecoveryKey("");
+      setEncryptionError("");
+    } catch (error) {
+      console.error("Could not save chat recovery confirmation:", error);
+      Alert.alert("Could not continue", "Please try again.");
+    }
+  };
+
+  const restoreChatKey = async () => {
+    if (!user) return;
+    setRestoringKey(true);
+    setEncryptionError("");
+    try {
+      const restored = chatKeyPairFromPrivateKey(
+        recoveryInput.replace(/\s+/g, "").toLowerCase(),
+      );
+      const { data: keyRecord, error: keyError } = await getSupabaseClient()
+        .from("chat_public_keys")
+        .select("public_key")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (keyError) throw keyError;
+      if (!keyRecord || keyRecord.public_key !== restored.publicKey) {
+        throw new Error("That recovery key does not match this account.");
+      }
+
+      await storeChatPrivateKey(user.id, restored.privateKey);
+      await markChatRecoveryKeySaved(user.id);
+      setEncryptionKey(restored);
+      setKeyDialog(null);
+      setRecoveryInput("");
+    } catch (error) {
+      console.error("Could not restore the chat encryption key:", error);
+      setEncryptionError(
+        error instanceof Error ? error.message : "Could not restore the key.",
+      );
+    } finally {
+      setRestoringKey(false);
+    }
+  };
+
   useEffect(() => {
-    if (!user || !selectedDoctor) {
+    if (!user || !selectedDoctor || !encryptionKey || keyDialog) {
       return;
     }
 
@@ -158,30 +372,58 @@ export default function ChatScreen() {
 
         const { data, error } = await supabase
           .from("messages")
-          .select("id, sender_id, sender, text, read, read_at, created_at")
+          .select("id, sender_id, sender, text, read, read_at, deleted, created_at")
           .eq("conversation_id", userConversationId)
           .order("created_at", { ascending: true });
         if (error) throw error;
         if (!active) return;
 
-        const newMessages: Message[] = (data ?? []).map((message) => ({
-          id: message.id,
-          senderId: message.sender_id,
-          sender: message.sender,
-          text: message.text || "",
-          read: message.read,
-          readAt: message.read_at
-            ? new Date(message.read_at).toLocaleTimeString([], {
+        const newMessages: Message[] = await Promise.all(
+          (data ?? []).map(async (message) => {
+            const encrypted = isEncryptedChatMessage(message.text);
+            let text = message.text || "";
+            let encryptionError = false;
+            if (message.deleted) {
+              text = "Message deleted";
+            } else if (encrypted) {
+              try {
+                text = decryptChatMessage(
+                  message.text,
+                  message.sender_id === user.id
+                    ? encryptionKey.publicKey
+                    : selectedDoctor.publicKey,
+                  selectedDoctor.publicKey,
+                  encryptionKey.privateKey,
+                );
+              } catch (error) {
+                console.error("Could not decrypt a patient chat message:", error);
+                text = "Unable to decrypt this message. Restore your recovery key.";
+                encryptionError = true;
+              }
+            }
+            return {
+              id: message.id,
+              senderId: message.sender_id,
+              sender: message.sender,
+              text,
+              read: message.read,
+              readAt: message.read_at
+                ? new Date(message.read_at).toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })
+                : undefined,
+              isDelivered: true,
+              isEncrypted: encrypted,
+              encryptionError,
+              time: new Date(message.created_at).toLocaleTimeString([], {
                 hour: "2-digit",
                 minute: "2-digit",
-              })
-            : undefined,
-          isDelivered: true,
-          time: new Date(message.created_at).toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit",
+              }),
+            };
           }),
-        }));
+        );
+        if (!active) return;
         setMessages(newMessages);
         setLoadingMessages(false);
 
@@ -226,11 +468,11 @@ export default function ChatScreen() {
       active = false;
       void supabase.removeChannel(channel);
     };
-  }, [user, selectedDoctor]);
+  }, [user, selectedDoctor, encryptionKey, keyDialog]);
 
   const handleSend = async () => {
     if (!messageText.trim()) return;
-    if (!user || !selectedDoctor) {
+    if (!user || !selectedDoctor || !encryptionKey) {
       Alert.alert("Select a doctor", "Choose a doctor before sending a message.");
       return;
     }
@@ -242,11 +484,17 @@ export default function ChatScreen() {
 
     try {
       const supabase = getSupabaseClient();
+      const encryptedText = await encryptChatMessage(
+        text,
+        selectedDoctor.publicKey,
+        encryptionKey,
+        getChatRandomBytes,
+      );
       if (editingId) {
         const { error } = await supabase
           .from("messages")
           .update({
-            text,
+            text: encryptedText,
             edited: true,
             edited_at: new Date().toISOString(),
           })
@@ -256,11 +504,12 @@ export default function ChatScreen() {
         setEditingId(null);
       } else {
         const now = new Date();
-        optimisticId = `temp_${now.getTime()}`;
+        const optimisticMessageId = `temp_${now.getTime()}`;
+        optimisticId = optimisticMessageId;
         setMessages((prev) => [
           ...prev,
           {
-            id: optimisticId!,
+            id: optimisticMessageId,
             senderId: user.id,
             text,
             time: now.toLocaleTimeString([], {
@@ -269,13 +518,14 @@ export default function ChatScreen() {
             }),
             read: false,
             isDelivered: false,
+            isEncrypted: true,
           },
         ]);
 
         const nowIso = now.toISOString();
         const { error: conversationError } = await supabase
           .from("conversations")
-          .update({ last_message: text, updated_at: nowIso })
+          .update({ last_message: "Encrypted message", updated_at: nowIso })
           .eq("id", conversationId);
         if (conversationError) throw conversationError;
 
@@ -286,7 +536,7 @@ export default function ChatScreen() {
             sender: "user",
             sender_id: user.id,
             receiver_id: doctorId,
-            text,
+            text: encryptedText,
           })
           .select("id")
           .single();
@@ -320,10 +570,18 @@ export default function ChatScreen() {
         text: "Delete",
         onPress: async () => {
           try {
-            if (!user) throw new Error("You must be signed in to delete messages.");
+            if (!user || !selectedDoctor || !encryptionKey) {
+              throw new Error("Secure chat is not ready.");
+            }
+            const encryptedText = await encryptChatMessage(
+              "Message deleted",
+              selectedDoctor.publicKey,
+              encryptionKey,
+              getChatRandomBytes,
+            );
             const { error } = await getSupabaseClient()
               .from("messages")
-              .update({ text: "[Message deleted]", deleted: true })
+              .update({ text: encryptedText, deleted: true })
               .eq("id", messageId)
               .eq("sender_id", user.id);
             if (error) throw error;
@@ -341,88 +599,126 @@ export default function ChatScreen() {
   };
 
   const handleEditMessage = (message: Message) => {
+    if (message.senderId !== user?.id || message.encryptionError) return;
     setEditingId(message.id);
     setMessageText(message.text);
   };
 
   return (
-    <ThemedView style={[styles.container, darkMode && styles.containerDark]}>
-      <KeyboardAvoidingView
-        style={styles.keyboardView}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-      >
-        <View style={styles.doctorSelector}>
-          <ThemedText style={styles.doctorSelectorTitle}>
-            Choose a support doctor
-          </ThemedText>
-          {doctors.length === 0 ? (
-            <ThemedText style={styles.noDoctorsText}>
-              {!profile?.countryCode
-                ? "Choose your country in Profile to find a support doctor."
-                : `No doctors are available in ${getCountryName(profile.countryCode)} yet. Please check back soon.`}
+    <>
+      <ThemedView style={[styles.container, darkMode && styles.containerDark]}>
+        <KeyboardAvoidingView
+          style={styles.keyboardView}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          <View style={styles.doctorSelector}>
+            <ThemedText style={styles.doctorSelectorTitle}>
+              Choose a support doctor
             </ThemedText>
-          ) : (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.doctorList}
-            >
-              {doctors.map((doctor) => {
-                const isSelected = doctor.id === selectedDoctor?.id;
-                return (
-                  <TouchableOpacity
-                    key={doctor.id}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isSelected }}
-                    onPress={() => {
-                      setMessages([]);
-                      setLoadingMessages(true);
-                      setSelectedDoctorId(doctor.id);
-                    }}
-                    style={[
-                      styles.doctorChip,
-                      darkMode && styles.doctorChipDark,
-                      isSelected && styles.doctorChipSelected,
-                    ]}
-                  >
-                    <ThemedText
+            {keySetupLoading ? (
+              <ThemedText style={styles.noDoctorsText}>
+                Preparing secure chat...
+              </ThemedText>
+            ) : doctors.length === 0 ? (
+              <ThemedText style={styles.noDoctorsText}>
+                {!profile?.countryCode
+                  ? "Choose your country in Profile to find a support doctor."
+                  : `No secure doctors are available in ${getCountryName(profile.countryCode)} yet. Please check back soon.`}
+              </ThemedText>
+            ) : (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.doctorList}
+              >
+                {doctors.map((doctor) => {
+                  const isSelected = doctor.id === selectedDoctor?.id;
+                  return (
+                    <TouchableOpacity
+                      key={doctor.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${doctor.name}, ${doctor.specialty}`}
+                      accessibilityState={{ selected: isSelected }}
+                      onPress={() => {
+                        setMessages([]);
+                        setLoadingMessages(true);
+                        setSelectedDoctorId(doctor.id);
+                      }}
                       style={[
-                        styles.doctorChipText,
-                        isSelected && styles.doctorChipTextSelected,
+                        styles.doctorChip,
+                        darkMode && styles.doctorChipDark,
+                        isSelected && styles.doctorChipSelected,
                       ]}
                     >
-                      {doctor.name}
-                    </ThemedText>
-                    {!!doctor.specialty && (
-                      <ThemedText
-                        style={[
-                          styles.doctorChipSpecialty,
-                          isSelected && styles.doctorChipTextSelected,
-                        ]}
-                      >
-                        {doctor.specialty}
-                      </ThemedText>
-                    )}
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          )}
-        </View>
-        <View style={[styles.headerCard, darkMode && styles.headerCardDark]}>
-          <View style={styles.avatarCircle}>
-            <ThemedText style={styles.avatarEmoji}>🩺</ThemedText>
+                      {doctor.photoUrl ? (
+                        <Image
+                          source={{ uri: doctor.photoUrl }}
+                          style={styles.doctorChipPhoto}
+                        />
+                      ) : (
+                        <View style={styles.doctorChipPhotoFallback}>
+                          <MaterialIcons
+                            name="medical-services"
+                            size={21}
+                            color={isSelected ? "#ffffff" : "#147e6b"}
+                          />
+                        </View>
+                      )}
+                      <View style={styles.doctorChipInfo}>
+                        <ThemedText
+                          style={[
+                            styles.doctorChipText,
+                            isSelected && styles.doctorChipTextSelected,
+                          ]}
+                        >
+                          {doctor.name}
+                        </ThemedText>
+                        <ThemedText
+                          style={[
+                            styles.doctorChipSpecialty,
+                            isSelected && styles.doctorChipTextSelected,
+                          ]}
+                        >
+                          {doctor.specialty}
+                        </ThemedText>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            )}
           </View>
-          <View style={styles.headerText}>
-            <ThemedText type="title" style={styles.headerTitle}>
-              {selectedDoctor ? `Dr. ${selectedDoctor.name}` : "Doctor Support"}
-            </ThemedText>
-            <ThemedText style={styles.headerSubtitle}>
-              {selectedDoctor?.specialty ||
-                "Chat with a healthcare professional"}
-            </ThemedText>
+          <View style={[styles.headerCard, darkMode && styles.headerCardDark]}>
+            <View style={styles.avatarCircle}>
+              {selectedDoctor?.photoUrl ? (
+                <Image
+                  source={{ uri: selectedDoctor.photoUrl }}
+                  style={styles.doctorHeaderPhoto}
+                />
+              ) : (
+                <MaterialIcons name="medical-services" size={29} color="#147e6b" />
+              )}
+            </View>
+            <View style={styles.headerText}>
+              <ThemedText type="title" style={styles.headerTitle}>
+                {selectedDoctor ? `Dr. ${selectedDoctor.name}` : "Doctor Support"}
+              </ThemedText>
+              <ThemedText style={styles.headerSubtitle}>
+                {selectedDoctor
+                  ? `${selectedDoctor.specialty} · ${getCountryName(selectedDoctor.countryCode)}`
+                  : "Chat with a healthcare professional"}
+              </ThemedText>
+              {!!selectedDoctor?.description && (
+                <ThemedText style={styles.doctorDescription}>
+                  {selectedDoctor.description}
+                </ThemedText>
+              )}
+            </View>
           </View>
-        </View>
+          <ThemedText style={styles.privacyNotice}>
+            New messages are end-to-end encrypted. Only you and this doctor can
+            read them; older messages may not be encrypted.
+          </ThemedText>
 
         <ScrollView
           ref={scrollViewRef}
@@ -481,13 +777,20 @@ export default function ChatScreen() {
                   >
                     <ThemedText
                       style={
-                        isDoctorMessage
+                        isDoctorMessage || message.encryptionError
                           ? [styles.messageText, darkMode && styles.messageTextDark]
                           : styles.messageTextUser
                       }
                     >
                       {message.text}
                     </ThemedText>
+                    {(!message.isEncrypted || message.encryptionError) && (
+                      <ThemedText style={styles.legacyMessageNotice}>
+                        {message.encryptionError
+                          ? "Unable to decrypt"
+                          : "Older message — not end-to-end encrypted"}
+                      </ThemedText>
+                    )}
                     <View style={styles.messageFooter}>
                       <ThemedText
                         style={
@@ -530,7 +833,7 @@ export default function ChatScreen() {
             onChangeText={setMessageText}
             maxLength={5000}
             multiline
-            editable={!!selectedDoctor}
+            editable={!!selectedDoctor && !!encryptionKey && !keyDialog}
           />
           {editingId && (
             <TouchableOpacity
@@ -544,9 +847,14 @@ export default function ChatScreen() {
             </TouchableOpacity>
           )}
           <TouchableOpacity
-            style={[styles.sendButton, !messageText.trim() && { opacity: 0.6 }]}
+            style={[
+              styles.sendButton,
+              (!messageText.trim() || !encryptionKey || !!keyDialog) && {
+                opacity: 0.6,
+              },
+            ]}
             onPress={handleSend}
-            disabled={!messageText.trim() || !selectedDoctor}
+            disabled={!messageText.trim() || !selectedDoctor || !encryptionKey || !!keyDialog}
           >
             <MaterialIcons
               name={editingId ? "check" : "send"}
@@ -555,8 +863,81 @@ export default function ChatScreen() {
             />
           </TouchableOpacity>
         </View>
-      </KeyboardAvoidingView>
-    </ThemedView>
+        </KeyboardAvoidingView>
+      </ThemedView>
+      <Modal
+        visible={!!keyDialog}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {}}
+      >
+        <View style={styles.keyModalOverlay}>
+          <View style={styles.keyModalCard}>
+            <MaterialIcons name="lock" size={34} color="#147e6b" />
+            {keyDialog === "recovery" ? (
+              <>
+                <Text style={styles.keyModalTitle}>Save your recovery key</Text>
+                <Text style={styles.keyModalDescription}>
+                  It is shown only on this device. Save it somewhere private to
+                  restore old chats if you lose this device. Sikio-Chart cannot
+                  recover it.
+                </Text>
+                <Text selectable style={styles.recoveryKeyText}>
+                  {recoveryKey}
+                </Text>
+                <TouchableOpacity
+                  style={styles.recoveryAction}
+                  onPress={() => void handleCopyRecoveryKey()}
+                >
+                  <MaterialIcons name="content-copy" size={18} color="#0f6657" />
+                  <Text style={styles.recoveryActionText}>Copy recovery key</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.keyPrimaryButton}
+                  onPress={() => void confirmRecoveryKeySaved()}
+                >
+                  <Text style={styles.keyPrimaryButtonText}>
+                    I saved my recovery key
+                  </Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <>
+                <Text style={styles.keyModalTitle}>Restore secure chat</Text>
+                <Text style={styles.keyModalDescription}>
+                  Enter the recovery key you saved when secure chat was set up.
+                </Text>
+                <TextInput
+                  value={recoveryInput}
+                  onChangeText={setRecoveryInput}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  multiline
+                  style={styles.recoveryKeyInput}
+                  placeholder="64-character recovery key"
+                  placeholderTextColor="#8491a3"
+                />
+                {!!encryptionError && (
+                  <Text style={styles.encryptionError}>{encryptionError}</Text>
+                )}
+                <TouchableOpacity
+                  style={[
+                    styles.keyPrimaryButton,
+                    restoringKey && styles.disabledButton,
+                  ]}
+                  disabled={restoringKey || !recoveryInput.trim()}
+                  onPress={() => void restoreChatKey()}
+                >
+                  <Text style={styles.keyPrimaryButtonText}>
+                    {restoringKey ? "Restoring..." : "Restore secure chat"}
+                  </Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
+    </>
   );
 }
 
@@ -585,8 +966,11 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
   },
   doctorChip: {
-    minWidth: 112,
-    paddingHorizontal: 14,
+    minWidth: 190,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 11,
     paddingVertical: 9,
     borderRadius: 16,
     backgroundColor: "#f1f5f9",
@@ -598,8 +982,29 @@ const styles = StyleSheet.create({
     borderColor: "#374151",
   },
   doctorChipSelected: {
-    backgroundColor: "#ff4e8a",
-    borderColor: "#ff4e8a",
+    backgroundColor: "#147e6b",
+    borderColor: "#147e6b",
+  },
+  doctorChipPhoto: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+  },
+  doctorChipPhotoFallback: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "#e5f4ef",
+  },
+  doctorChipInfo: {
+    flex: 1,
+  },
+  doctorHeaderPhoto: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
   },
   doctorChipText: {
     fontSize: 13,
@@ -624,43 +1029,53 @@ const styles = StyleSheet.create({
     padding: 20,
     margin: 20,
     marginBottom: 10,
-    borderRadius: 30,
-    backgroundColor: "#ff4e8a",
-    shadowColor: "#ff4e8a",
-    shadowOpacity: 0.3,
-    shadowRadius: 15,
-    elevation: 10,
+    borderRadius: 20,
+    backgroundColor: "#f1f8f6",
+    borderWidth: 1,
+    borderColor: "#dcece7",
   },
   headerCardDark: {
     backgroundColor: "#3b3b5f",
+    borderColor: "#374151",
   },
   avatarCircle: {
     width: 64,
     height: 64,
-    borderRadius: 22,
+    borderRadius: 32,
+    overflow: "hidden",
     backgroundColor: "#fff",
     justifyContent: "center",
     alignItems: "center",
     marginRight: 16,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.3)",
-  },
-  avatarEmoji: {
-    fontSize: 28,
+    borderColor: "#dcece7",
   },
   headerText: {
     flex: 1,
   },
   headerTitle: {
-    color: "#fff",
-    fontSize: 22,
+    color: "#1e293b",
+    fontSize: 19,
     fontWeight: "700",
-    marginBottom: 6,
+    marginBottom: 4,
   },
   headerSubtitle: {
-    color: "rgba(255,255,255,0.92)",
-    lineHeight: 20,
+    color: "#526579",
+    lineHeight: 18,
+  },
+  doctorDescription: {
+    color: "#526579",
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 6,
+  },
+  privacyNotice: {
+    fontSize: 12,
+    lineHeight: 17,
+    marginHorizontal: 20,
     marginBottom: 8,
+    color: "#526579",
+    textAlign: "center",
   },
   debugText: {
     color: "rgba(255,255,255,0.85)",
@@ -692,29 +1107,29 @@ const styles = StyleSheet.create({
   actionButton: {
     padding: 6,
     borderRadius: 12,
-    backgroundColor: "#ffe0e9",
+    backgroundColor: "#e5f4ef",
     justifyContent: "center",
     alignItems: "center",
   },
   actionButtonText: {
     fontSize: 14,
-    color: "#ff4e8a",
+    color: "#147e6b",
   },
   noMessagesText: {
     textAlign: "center",
-    color: "#7A4E9F",
+    color: "#64748b",
     marginVertical: 24,
     fontSize: 16,
   },
   bubbleDoctor: {
-    backgroundColor: "#fff4f8",
+    backgroundColor: "#f1f5f9",
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     borderBottomLeftRadius: 4,
     borderBottomRightRadius: 20,
     padding: 16,
     maxWidth: "84%",
-    borderColor: "#ff8fbd",
+    borderColor: "#e2e8f0",
     borderWidth: 1,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
@@ -727,14 +1142,14 @@ const styles = StyleSheet.create({
     borderColor: "#374151",
   },
   bubbleUser: {
-    backgroundColor: "#ff4e8a",
+    backgroundColor: "#147e6b",
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     borderBottomLeftRadius: 20,
     borderBottomRightRadius: 4,
     padding: 16,
     maxWidth: "84%",
-    shadowColor: "#ff4e8a",
+    shadowColor: "#147e6b",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.2,
     shadowRadius: 8,
@@ -761,7 +1176,7 @@ const styles = StyleSheet.create({
   },
   messageTimeUser: {
     marginTop: 8,
-    color: "rgba(255,255,255,0.8)",
+    color: "rgba(255,255,255,0.82)",
     fontSize: 11,
     textAlign: "right",
   },
@@ -815,10 +1230,10 @@ const styles = StyleSheet.create({
     maxHeight: 120,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: "#ffd6eb",
+    borderColor: "#dbe4eb",
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: "#fff7fb",
+    backgroundColor: "#ffffff",
     color: "#111827",
     fontSize: 15,
   },
@@ -828,15 +1243,98 @@ const styles = StyleSheet.create({
     color: "#f3f4f6",
   },
   sendButton: {
-    backgroundColor: "#ff4e8a",
+    backgroundColor: "#147e6b",
     borderRadius: 25,
     width: 50,
     height: 50,
     justifyContent: "center",
     alignItems: "center",
-    shadowColor: "#ff4e8a",
+    shadowColor: "#147e6b",
     shadowOpacity: 0.3,
     shadowRadius: 10,
     elevation: 5,
+  },
+  legacyMessageNotice: {
+    marginTop: 5,
+    color: "#8a5a00",
+    fontSize: 10,
+    fontWeight: "600",
+  },
+  keyModalOverlay: {
+    flex: 1,
+    justifyContent: "center",
+    padding: 22,
+    backgroundColor: "rgba(15, 23, 42, 0.58)",
+  },
+  keyModalCard: {
+    alignItems: "center",
+    padding: 24,
+    borderRadius: 20,
+    backgroundColor: "#ffffff",
+    gap: 12,
+  },
+  keyModalTitle: {
+    color: "#1e293b",
+    fontSize: 20,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+  keyModalDescription: {
+    color: "#526579",
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: "center",
+  },
+  recoveryKeyText: {
+    width: "100%",
+    padding: 14,
+    borderRadius: 10,
+    backgroundColor: "#f1f5f9",
+    color: "#1e293b",
+    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+    fontSize: 13,
+    lineHeight: 20,
+  },
+  recoveryKeyInput: {
+    width: "100%",
+    minHeight: 82,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: "#dbe4eb",
+    borderRadius: 10,
+    color: "#1e293b",
+    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+    fontSize: 13,
+  },
+  recoveryAction: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    padding: 8,
+  },
+  recoveryActionText: {
+    color: "#0f6657",
+    fontWeight: "600",
+  },
+  keyPrimaryButton: {
+    minHeight: 46,
+    width: "100%",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    backgroundColor: "#147e6b",
+  },
+  keyPrimaryButtonText: {
+    color: "#ffffff",
+    fontWeight: "700",
+  },
+  disabledButton: {
+    opacity: 0.55,
+  },
+  encryptionError: {
+    color: "#b42318",
+    fontSize: 13,
+    textAlign: "center",
   },
 });

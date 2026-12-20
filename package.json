@@ -9,7 +9,8 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "build:doctor": "node ./scripts/build-doctor-portal.js"
+    "build:doctor": "node ./scripts/build-doctor-portal.js",
+    "test:crypto": "node --test ./tests/chat-crypto.test.mjs"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
@@ -18,13 +19,16 @@
     "@supabase/supabase-js": "^2.120.0",
     "eslint-config-expo": "~57.0.2",
     "expo": "~57.0.33",
+    "expo-clipboard": "~57.0.2",
     "expo-constants": "~57.0.24",
+    "expo-crypto": "~57.0.4",
     "expo-font": "~57.0.4",
     "expo-image": "~57.0.5",
     "expo-image-picker": "~57.0.21",
     "expo-linking": "~57.0.14",
     "expo-print": "~57.0.2",
     "expo-router": "~57.0.31",
+    "expo-secure-store": "~57.0.4",
     "expo-splash-screen": "~57.0.11",
     "expo-status-bar": "~57.0.1",
     "expo-store-review": "~57.0.3",
@@ -42,6 +46,7 @@
     "react-native-url-polyfill": "^4.0.0",
     "react-native-web": "~0.21.0",
     "react-native-worklets": "0.10.1",
+    "tweetnacl": "^1.0.3",
     "typescript": "~6.0.3"
   },
   "devDependencies": {
