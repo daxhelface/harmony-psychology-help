@@ -9,10 +9,26 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 import { ActivityIndicator, View } from "react-native";
 
 function AppContent() {
-  const { user, loading } = useAuth();
+  const {
+    user,
+    profile,
+    loading,
+    passwordRecovery,
+    clearPasswordRecovery,
+  } = useAuth();
   const { darkMode } = useAppTheme();
   const colorScheme = useColorScheme();
   const activeScheme = darkMode ? "dark" : colorScheme;
+
+  if (passwordRecovery) {
+    return (
+      <AuthScreen
+        key="password-recovery"
+        passwordRecovery
+        onPasswordRecoveryComplete={clearPasswordRecovery}
+      />
+    );
+  }
 
   if (loading) {
     return (
@@ -23,7 +39,25 @@ function AppContent() {
   }
 
   if (!user) {
-    return <AuthScreen />;
+    return <AuthScreen key="login" />;
+  }
+
+  if (!profile?.profileComplete) {
+    const initialProfile = profile ?? {
+      uid: user.id,
+      email: user.email,
+      name:
+        typeof user.user_metadata?.name === "string"
+          ? user.user_metadata.name
+          : "",
+    };
+    return (
+      <AuthScreen
+        key={`profile-${user.id}`}
+        initialMode="profile"
+        initialProfile={initialProfile}
+      />
+    );
   }
 
   return (

@@ -1,5 +1,6 @@
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { Picker } from "@react-native-picker/picker";
+import * as Linking from "expo-linking";
 import * as ImagePicker from "expo-image-picker";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -25,6 +26,8 @@ type AuthMode =
   | "login"
   | "signup"
   | "reset"
+  | "updatePassword"
+  | "passwordUpdated"
   | "signupSuccess"
   | "loginSuccess"
   | "verifyEmail"
@@ -79,23 +82,52 @@ const getPasswordStrength = (password: string) => {
   return { label: "Very Strong", color: "#ffd6eb" };
 };
 
-export function AuthScreen({ style }: { style?: any }) {
-  const [mode, setMode] = useState<AuthMode>("login");
-  const [email, setEmail] = useState("");
+export function AuthScreen({
+  style,
+  passwordRecovery = false,
+  onPasswordRecoveryComplete,
+  initialMode = "login",
+  initialProfile,
+}: {
+  style?: any;
+  passwordRecovery?: boolean;
+  onPasswordRecoveryComplete?: () => void;
+  initialMode?: AuthMode;
+  initialProfile?: {
+    uid?: string;
+    email?: string | null;
+    name?: string;
+    favourite?: string[];
+    countryCode?: string | null;
+    identity?: string;
+    age?: number;
+  };
+}) {
+  const [mode, setMode] = useState<AuthMode>(
+    passwordRecovery ? "updatePassword" : initialMode,
+  );
+  const [email, setEmail] = useState(initialProfile?.email ?? "");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [fullName, setFullName] = useState("");
+  const [fullName, setFullName] = useState(initialProfile?.name ?? "");
   const [photoUrl, setPhotoUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [verifiedEmail, setVerifiedEmail] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [userId, setUserId] = useState("");
-  const [identity, setIdentity] = useState<IdentityOption>("sporty");
-  const [age, setAge] = useState("");
-  const [countryCode, setCountryCode] = useState("");
+  const [userId, setUserId] = useState(initialProfile?.uid ?? "");
+  const [identity, setIdentity] = useState<IdentityOption>(
+    identityOptions.find(({ value }) => value === initialProfile?.identity)
+      ?.value ?? "sporty",
+  );
+  const [age, setAge] = useState(initialProfile?.age?.toString() ?? "");
+  const [countryCode, setCountryCode] = useState(
+    initialProfile?.countryCode ?? "",
+  );
   const [interest, setInterest] = useState(interestOptions[0]);
-  const [interests, setInterests] = useState<string[]>([]);
+  const [interests, setInterests] = useState<string[]>(
+    initialProfile?.favourite ?? [],
+  );
   const [progress, setProgress] = useState(0);
   const [progressActive, setProgressActive] = useState(false);
   const [pulse, setPulse] = useState(false);
@@ -170,9 +202,15 @@ export function AuthScreen({ style }: { style?: any }) {
 
     return () => clearInterval(pulseInterval);
   }, [mode]);
+  const showNotice = (title: string, text: string) => {
+    setMessage(`${title}: ${text}`);
+    if (Platform.OS !== "web") {
+      Alert.alert(title, text);
+    }
+  };
+
   const showError = (title: string, error: unknown) => {
     let text = "An error occurred. Please try again.";
-
     if (error instanceof Error) {
       const msg = error.message.toLowerCase();
       if (msg.includes("invalid login credentials")) {
@@ -187,16 +225,22 @@ export function AuthScreen({ style }: { style?: any }) {
         text = "This email is already registered.";
       } else if (msg.includes("email not confirmed")) {
         text = "Please verify your email address before signing in.";
+      } else if (
+        msg.includes("error sending recovery email") ||
+        msg.includes("smtp")
+      ) {
+        text =
+          "The reset email could not be sent. Configure SMTP in Supabase or use an address allowed by its built-in email service.";
       } else {
         text = error.message;
       }
     }
-    Alert.alert(title, text);
+    showNotice(title, text);
   };
 
   const requireSupabase = () => {
     if (!isSupabaseConfigured) {
-      Alert.alert(
+      showNotice(
         "Supabase not configured",
         "Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY, then restart the app.",
       );
@@ -229,7 +273,7 @@ export function AuthScreen({ style }: { style?: any }) {
 
   const handleLogin = async () => {
     if (!email || !password) {
-      Alert.alert("Missing fields", "Please enter both email and password.");
+      showNotice("Missing fields", "Please enter both email and password.");
       return;
     }
 
@@ -260,7 +304,7 @@ export function AuthScreen({ style }: { style?: any }) {
 
   const handleSignup = async () => {
     if (!email || !password || !confirmPassword) {
-      Alert.alert(
+      showNotice(
         "Missing fields",
         "Please provide email, password, and confirmation.",
       );
@@ -268,17 +312,17 @@ export function AuthScreen({ style }: { style?: any }) {
     }
 
     if (!fullName) {
-      Alert.alert("Missing name", "Please enter your full name.");
+      showNotice("Missing name", "Please enter your full name.");
       return;
     }
 
     if (password !== confirmPassword) {
-      Alert.alert("Password mismatch", "Password and confirmation must match.");
+      showNotice("Password mismatch", "Password and confirmation must match.");
       return;
     }
 
     if (strength.label === "Weak" || strength.label === "Fair") {
-      Alert.alert(
+      showNotice(
         "Weak password",
         "Please choose a stronger password with letters, numbers, and symbols.",
       );
@@ -307,6 +351,11 @@ export function AuthScreen({ style }: { style?: any }) {
       if (!data.user) throw new Error("Supabase did not return the new user.");
       setUserId(data.user.id);
       setVerifiedEmail(data.user.email ?? "");
+      if (data.session) {
+        setMode("profile");
+        setMessage("Account created. Complete your profile to continue.");
+        return;
+      }
       setMode("verifyEmail");
       setMessage(
         "Verification email sent. Please check your email and click the verification link, then tap the button below.",
@@ -320,7 +369,7 @@ export function AuthScreen({ style }: { style?: any }) {
 
   const handleResetPassword = async () => {
     if (!email) {
-      Alert.alert(
+      showNotice(
         "Missing email",
         "Please enter your email to receive a reset link.",
       );
@@ -332,7 +381,14 @@ export function AuthScreen({ style }: { style?: any }) {
     try {
       const supabase = requireSupabase();
       if (!supabase) return;
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
+      const redirectTo =
+        Platform.OS === "web" && typeof window !== "undefined"
+          ? window.location.origin
+          : Linking.createURL("/");
+      const { error } = await supabase.auth.resetPasswordForEmail(
+        email.trim(),
+        { redirectTo },
+      );
       if (error) throw error;
       setMessage("A password reset link has been sent to your email.");
     } catch (error) {
@@ -342,9 +398,43 @@ export function AuthScreen({ style }: { style?: any }) {
     }
   };
 
+  const handleUpdatePassword = async () => {
+    if (!password || !confirmPassword) {
+      showNotice("Missing fields", "Enter and confirm your new password.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      showNotice("Password mismatch", "The passwords do not match.");
+      return;
+    }
+    if (strength.label === "Weak" || strength.label === "Fair") {
+      showNotice(
+        "Weak password",
+        "Please choose a stronger password with letters, numbers, and symbols.",
+      );
+      return;
+    }
+
+    setLoading(true);
+    setMessage("");
+    try {
+      const supabase = requireSupabase();
+      if (!supabase) return;
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+      setPassword("");
+      setConfirmPassword("");
+      setMode("passwordUpdated");
+    } catch (error) {
+      showError("Password update failed", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleResendVerification = async () => {
     if (!email || !password) {
-      Alert.alert(
+      showNotice(
         "Missing credentials",
         "Please enter your email and password to resend verification.",
       );
@@ -386,7 +476,7 @@ export function AuthScreen({ style }: { style?: any }) {
       if (error && !data.user) throw error;
       const currentUser = data.user;
       if (!currentUser) {
-        Alert.alert(
+        showNotice(
           "Verification check failed",
           "Unable to access your account. Please login again and retry.",
         );
@@ -412,7 +502,7 @@ export function AuthScreen({ style }: { style?: any }) {
 
   const handleSaveProfile = async () => {
     if (!fullName || !age || !countryCode || !interests.length) {
-      Alert.alert(
+      showNotice(
         "Missing information",
         "Please enter your name and age, choose your country, and select at least one area of interest.",
       );
@@ -431,7 +521,7 @@ export function AuthScreen({ style }: { style?: any }) {
     }
     const activeUserId = userId || currentUser?.id;
     if (!activeUserId) {
-      Alert.alert(
+      showNotice(
         "Not signed in",
         "Please login again before saving your profile.",
       );
@@ -485,6 +575,8 @@ export function AuthScreen({ style }: { style?: any }) {
         ? "LOGIN TO Sikio Chart"
         : mode === "reset"
           ? "RESET PASSWORD"
+          : mode === "updatePassword"
+            ? "SET NEW PASSWORD"
           : mode === "profile"
             ? isEditingProfile
               ? "UPDATE YOUR PROFILE"
@@ -549,6 +641,9 @@ export function AuthScreen({ style }: { style?: any }) {
 
     return (
       <View style={styles.formCard}>
+        {message ? (
+          <ThemedText style={styles.messageText}>{message}</ThemedText>
+        ) : null}
         <ThemedText type="subtitle">Enter your full name</ThemedText>
         <TextInput
           style={styles.input}
@@ -798,6 +893,26 @@ export function AuthScreen({ style }: { style?: any }) {
       );
     }
 
+    if (mode === "passwordUpdated") {
+      return (
+        <View style={styles.successCard}>
+          <View style={styles.successIconContainer}>
+            <MaterialIcons name="check-circle" size={80} color="#10b981" />
+          </View>
+          <ThemedText type="title" style={styles.successTitle}>
+            Password Updated
+          </ThemedText>
+          <ThemedText style={styles.successText}>
+            Your password has been updated. Continue to your account.
+          </ThemedText>
+          <Button
+            title="Continue"
+            onPress={() => onPasswordRecoveryComplete?.()}
+          />
+        </View>
+      );
+    }
+
     if (mode === "verifyEmail") {
       return (
         <View style={styles.successCard}>
@@ -845,8 +960,11 @@ export function AuthScreen({ style }: { style?: any }) {
 
     const showConfirm = mode === "signup";
     const showReset = mode === "reset";
+    const showUpdatePassword = mode === "updatePassword";
     const buttonLabel = showReset
       ? "Send Reset Link"
+      : showUpdatePassword
+        ? "Update Password"
       : mode === "signup"
         ? "Create Account"
         : "Login";
@@ -855,15 +973,17 @@ export function AuthScreen({ style }: { style?: any }) {
       <View style={styles.formCard}>
         <ThemedText type="title">{screenTitle}</ThemedText>
 
-        <TextInput
-          style={styles.input}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          placeholder="Email"
-          placeholderTextColor="#999"
-          value={email}
-          onChangeText={setEmail}
-        />
+        {!showUpdatePassword && (
+          <TextInput
+            style={styles.input}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            placeholder="Email"
+            placeholderTextColor="#999"
+            value={email}
+            onChangeText={setEmail}
+          />
+        )}
 
         {showConfirm ? (
           <>
@@ -954,7 +1074,7 @@ export function AuthScreen({ style }: { style?: any }) {
             <TextInput
               style={[styles.input, styles.passwordInput]}
               secureTextEntry={!showPassword}
-              placeholder="Password"
+              placeholder={showUpdatePassword ? "New password" : "Password"}
               placeholderTextColor="#999"
               value={password}
               onChangeText={setPassword}
@@ -972,11 +1092,13 @@ export function AuthScreen({ style }: { style?: any }) {
           </View>
         )}
 
-        {showConfirm && (
+        {(showConfirm || showUpdatePassword) && (
           <TextInput
             style={styles.input}
             secureTextEntry
-            placeholder="Confirm Password"
+            placeholder={
+              showUpdatePassword ? "Confirm new password" : "Confirm Password"
+            }
             placeholderTextColor="#999"
             value={confirmPassword}
             onChangeText={setConfirmPassword}
@@ -1020,9 +1142,11 @@ export function AuthScreen({ style }: { style?: any }) {
             onPress={
               showReset
                 ? handleResetPassword
-                : mode === "signup"
-                  ? handleSignup
-                  : handleLogin
+                : showUpdatePassword
+                  ? handleUpdatePassword
+                  : mode === "signup"
+                    ? handleSignup
+                    : handleLogin
             }
             disabled={loading}
           />
@@ -1030,23 +1154,25 @@ export function AuthScreen({ style }: { style?: any }) {
 
         {loading ? <ActivityIndicator style={styles.spinner} /> : null}
 
-        <View style={styles.switchRow}>
-          {mode !== "login" && (
-            <TouchableOpacity onPress={() => setMode("login")}>
-              <ThemedText type="link">Login</ThemedText>
-            </TouchableOpacity>
-          )}
-          {mode !== "signup" && (
-            <TouchableOpacity onPress={() => setMode("signup")}>
-              <ThemedText type="link">Sign Up</ThemedText>
-            </TouchableOpacity>
-          )}
-          {mode !== "reset" && (
-            <TouchableOpacity onPress={() => setMode("reset")}>
-              <ThemedText type="link">Reset Password</ThemedText>
-            </TouchableOpacity>
-          )}
-        </View>
+        {!showUpdatePassword && (
+          <View style={styles.switchRow}>
+            {mode !== "login" && (
+              <TouchableOpacity onPress={() => setMode("login")}>
+                <ThemedText type="link">Login</ThemedText>
+              </TouchableOpacity>
+            )}
+            {mode !== "signup" && (
+              <TouchableOpacity onPress={() => setMode("signup")}>
+                <ThemedText type="link">Sign Up</ThemedText>
+              </TouchableOpacity>
+            )}
+            {mode !== "reset" && (
+              <TouchableOpacity onPress={() => setMode("reset")}>
+                <ThemedText type="link">Reset Password</ThemedText>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
       </View>
     );
   };
