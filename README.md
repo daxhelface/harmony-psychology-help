@@ -56,6 +56,18 @@ addresses outside the project's authorized team. Never put SMTP credentials in
 the app or portal. See [`docs/doctor-invitations.md`](./docs/doctor-invitations.md)
 for details on the legacy optional invitation tools.
 
+## Sikio-Chart website and doctor panel
+
+Build the static website and doctor panel with `npm.cmd run build:doctor`.
+The generated site includes the home page, About Us, Privacy Policy, Terms of
+Service, and `/doctor-login/`. Public pages are listed in `sitemap.xml`; the
+doctor login route is excluded from indexing in both page metadata and
+`robots.txt`. Set `SITE_URL` in the deployment environment to the site's
+canonical public URL when it differs from Netlify's detected site URL.
+
+The public patient contact entry point is the Sikio-Chart phone line. The
+doctor panel retains its existing authenticated dashboard and encrypted chat.
+
 ## Get started
 
 1. Install dependencies

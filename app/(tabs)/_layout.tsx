@@ -101,7 +101,9 @@ export default function TabLayout() {
             <TouchableOpacity
               style={styles.menuItem}
               onPress={() => {
-                openExternalLink("https://sikio-chart-privacy.netlify.app/");
+                openExternalLink(
+                  "https://sikio-chart.netlify.app/privacy-policy/",
+                );
                 setMenuVisible(false);
               }}
             >

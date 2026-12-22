@@ -5,9 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="supabase-url" content="__SUPABASE_URL__" />
   <meta name="supabase-anon-key" content="__SUPABASE_ANON_KEY__" />
+  <meta name="description" content="Sikio-Chart Doctor Panel for healthcare professionals to securely manage patient conversations." />
+  <meta name="robots" content="noindex,nofollow,noarchive" />
 
-  <title>Sikio-Chart Doctor Support</title>
-  <link rel="icon" href="./assets/images/icon.png" />
+  <title>Sikio-Chart Doctor Panel</title>
+  <link rel="icon" type="image/png" href="/assets/images/icon.png" />
 
   <link
     rel="stylesheet"
@@ -20,6 +22,10 @@
       padding: 0;
       box-sizing: border-box;
       font-family: Arial, Helvetica, sans-serif;
+    }
+
+    #nl-badge-frame {
+      display: none !important;
     }
 
     html,
@@ -87,6 +93,21 @@
 
     .auth-brand h1 {
       font-size: 20px;
+    }
+
+    .portal-home-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      margin: 0 0 16px;
+      color: #8bdcc9;
+      font-size: 13px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    .portal-home-link:hover {
+      color: #c3fff1;
     }
 
     .auth-subtitle,
@@ -2250,9 +2271,13 @@
 <section id="authGate" class="auth-screen">
   <div class="auth-card">
     <div class="auth-brand">
-      <img src="./assets/images/icon.png" alt="Sikio-Chart logo" />
-      <h1>Sikio-Chart Doctor Support</h1>
+      <img src="/assets/images/icon.png" alt="Sikio-Chart logo" />
+      <h1>Sikio-Chart Doctor Panel</h1>
     </div>
+    <a class="portal-home-link" href="/">
+      <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+      <span>Back to Sikio-Chart</span>
+    </a>
     <p id="authSubtitle" class="auth-subtitle">
       Sign in to manage your patient conversations.
     </p>
@@ -2360,10 +2385,10 @@
 
   <header class="doctor-topbar">
     <div class="workspace-brand">
-      <img class="brand-logo" src="./assets/images/icon.png" alt="" />
+      <img class="brand-logo" src="/assets/images/icon.png" alt="" />
       <div>
         <strong>Sikio-Chart</strong>
-        <small>Doctor Support</small>
+        <small>Doctor Panel</small>
       </div>
     </div>
     <div class="topbar-country">
@@ -2505,6 +2530,6 @@
     }
   }
 </script>
-<script type="module" src="./doctor-portal.js"></script>
+<script type="module" src="/doctor-portal.js"></script>
 </body>
 </html>

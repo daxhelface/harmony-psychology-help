@@ -440,7 +440,7 @@ async function renderMessages(items) {
       <div class="empty">
         <div>
           <i class="fa-regular fa-comments"></i>
-          <div class="empty-title">Sikio-Chart Doctor Support</div>
+          <div class="empty-title">Sikio-Chart Doctor Panel</div>
           <div class="empty-text">Send a message to start the conversation.</div>
         </div>
       </div>`;

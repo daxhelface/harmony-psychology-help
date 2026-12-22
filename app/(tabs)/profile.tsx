@@ -54,7 +54,7 @@ export default function ProfileScreen() {
   const jamiiHuruPdf = require("../../assets/images/JAMII HURU COMPLITY.pdf");
   const jamiiHuruImage = require("../../assets/images/jamii.jpg");
   const websiteUrl = "https://sikio-chart.netlify.app/";
-  const privacyUrl = "https://sikio-chart-privacy.netlify.app/";
+  const privacyUrl = "https://sikio-chart.netlify.app/privacy-policy/";
 
   const openExternalLink = async (url: string) => {
     try {
